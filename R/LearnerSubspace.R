@@ -1,0 +1,353 @@
+#' Common interface of all region learners
+#'
+#' @description
+#' A region learner takes the best configurations of past tuning runs and
+#' describes where they lie. The result is a region: a part of the search space
+#' that is worth searching on a new task.
+#'
+#' This class defines what all learners have in common. It cannot be used
+#' directly. Use [LearnerSubspaceBox] instead.
+#'
+#' @details
+#' # Settings
+#'
+#' * `top_frac`: how many configurations count as good. With 0.1, the best 10%
+#'   of every past task are used to find the region, and the rest is ignored. The
+#'   default is 0.1.
+#' * `max_outlier_frac`: how many of these good configurations the region may
+#'   leave out. Good results sometimes turn up in odd places, by luck or because
+#'   one task is unusual, and a region that must cover all of them becomes much
+#'   too large. With 0.1, up to 10% may be left out if that makes the region
+#'   smaller. With 0, all of them are covered. The largest possible value is 0.5.
+#'   The default of 0.1 may still change before version 1.0.0.
+#' * `min_width`: smallest width of the region in each direction, as a share of
+#'   the range of a hyperparameter. It keeps the region from collapsing if all
+#'   good configurations share one value. The default is 0.01, the smallest
+#'   possible value 0.0001.
+#'
+#' Every past task has the same influence, no matter how many runs it has. The
+#' outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
+#' whole tasks can be left out.
+#'
+#' Hyperparameters are compared on the scale of the search space: ranges are
+#' relative to the bounds, and parameters with `logscale = TRUE` are logged. The
+#' result therefore does not depend on units.
+#'
+#' If the task has a `by` column, a separate region is learned for each of its
+#' values, and the outlier limit applies to each region.
+#'
+#' # Copies
+#'
+#' `other <- learner` gives the same learner a second name, so training one also
+#' changes the other. Use `learner$clone(deep = TRUE)` for an independent copy.
+#' @seealso [as_task_subspace()] to prepare the data.
+#' @examples
+#' # the common interface, shown with a box
+#' learner <- LearnerSubspaceBox$new(top_frac = 0.05)
+#' learner$param_set$values$max_outlier_frac <- 0.2
+#' learner
+LearnerSubspace <- R6::R6Class("LearnerSubspace",
+  public = list(
+    #' @description
+    #' Called by the learners when they are created.
+    #' @param param_set (`ParamSet`) The settings of the learner.
+    #' @param values (`list()`) Their initial values.
+    initialize = function(param_set, values = list()) {
+      if (class(self)[1] == "LearnerSubspace") {
+        stop(
+          "`LearnerSubspace` only defines what all learners have in common. ",
+          "Use a specific learner, e.g. `LearnerSubspaceBox$new()`.", call. = FALSE
+        )
+      }
+      private$.param_set <- param_set
+      private$.param_set$values <- values
+      private$.settings()
+    },
+
+    #' @description
+    #' Learn the region from past tuning runs. Training again replaces the
+    #' previous result. If it fails, the previous result is kept.
+    #' @param task ([TaskSubspace]) The past tuning runs, from
+    #'   [as_task_subspace()].
+    #' @return The learner, invisibly.
+    train = function(task) {
+      if (!inherits(task, "TaskSubspace")) {
+        stop(
+          "`task` must be a TaskSubspace, not ", class(task)[1], ". ",
+          "Create one with `as_task_subspace()`.", call. = FALSE
+        )
+      }
+      settings <- private$.settings()
+      param_set <- task$param_set
+      spec <- scaling_spec(param_set)
+      tops <- top_unit(task, settings$top_frac)
+      regions <- lapply(tops, function(top) private$.fit(top$u, top$weight, spec, settings))
+
+      outside <- Map(function(top, region) !region_contains(region, top$u), tops, regions)
+      left_out <- mapply(function(top, out) sum(top$weight[out]), tops, outside)
+      if (any(left_out > settings$max_outlier_frac + 1e-6)) {
+        stop(
+          "The region leaves out more configurations than `max_outlier_frac` allows. ",
+          "Please report this as a bug.", call. = FALSE
+        )
+      }
+      rows <- unlist(Map(function(top, out) top$rows[out], tops, outside), use.names = FALSE)
+      weight <- unlist(Map(function(top, out) top$weight[out], tops, outside), use.names = FALSE)
+      in_order <- order(rows)
+      rows <- rows[in_order]
+      outliers <- task$data[rows, ]
+      data.table::set(outliers, j = ".row", value = rows)
+      data.table::set(outliers, j = ".weight", value = weight[in_order])
+
+      private$.model <- list(
+        param_set = param_set, spec = spec, by = task$by, levels = task$levels,
+        settings = settings, regions = regions, outliers = outliers,
+        volume = vapply(regions, region_volume, numeric(1)),
+        n_top = sum(lengths(outside))
+      )
+      invisible(self)
+    },
+
+    #' @description
+    #' Check which configurations lie in the region.
+    #' @param newdata (`data.frame`, `data.table` or [TaskSubspace]) One row per
+    #'   configuration and one column per hyperparameter, on the original scale
+    #'   (not logged). If the learner was trained with a `by` column, it is needed
+    #'   too, and its values must have occurred in training.
+    #' @return A `data.table` with one row per row of `newdata`, in the same
+    #'   order, and two columns:
+    #'
+    #'   * `inside` (`logical`): is the configuration in the region? Never `TRUE`
+    #'     outside the bounds of the search space.
+    #'   * `margin` (`numeric`): how deep inside it lies. 1 is the centre of the
+    #'     region, 0 its boundary, and negative values are outside. For a box,
+    #'     0.2 means that the hyperparameter closest to its limit has covered 80%
+    #'     of the way from the centre to that limit.
+    predict = function(newdata) {
+      model <- private$.trained()
+      if (inherits(newdata, "TaskSubspace")) {
+        newdata <- newdata$data
+      }
+      if (!is.data.frame(newdata)) {
+        stop(
+          "`newdata` must be a data.frame, a data.table or a TaskSubspace, not ",
+          class(newdata)[1], ".", call. = FALSE
+        )
+      }
+      u <- to_unit(newdata, model$spec, extend = TRUE)
+      level <- match_levels(newdata, model$by, model$levels)
+      out <- data.table::data.table(inside = logical(nrow(u)), margin = numeric(nrow(u)))
+      for (i in seq_along(model$regions)) {
+        rows <- which(level == i)
+        data.table::set(out, rows, names(out),
+          search_margin(model$regions[[i]], u[rows, , drop = FALSE]))
+      }
+      out
+    },
+
+    #' @description
+    #' Print the settings and, after training, the region.
+    #' @param ... Ignored.
+    #' @return The learner, invisibly.
+    print = function(...) {
+      values <- private$.param_set$values
+      cat(
+        paste0("<", class(self)[1], ">"),
+        paste("* Settings:", paste(names(values), "=", vapply(values, format, ""), collapse = ", ")),
+        sep = "\n"
+      )
+      if (!self$is_trained) {
+        cat("* Not trained yet. Use `$train(task)`.\n")
+        return(invisible(self))
+      }
+      model <- private$.model
+      if (!identical(model$settings, values)) {
+        cat("* The settings have changed since training. Train again to apply them.\n")
+      }
+      share <- paste0(vapply(100 * model$volume, format, "", digits = 2), "%")
+      bounds <- self$bounds
+      for (side in c("lower", "upper")) {
+        data.table::set(bounds, j = side, value = vapply(bounds[[side]], format, "", digits = 3))
+      }
+      n_out <- nrow(model$outliers)
+      # weights sum to 1 in each region
+      weight_out <- sum(model$outliers$.weight) / length(model$regions)
+      cat(
+        paste0(
+          "* Trained on: ", model$n_top, " top configurations (", n_out,
+          if (n_out == 1) " outlier, " else " outliers, ",
+          format(100 * weight_out, digits = 2), "% of the weight)"
+        ),
+        paste("* Share of the search space:", toString(trimws(paste(model$levels, share)))),
+        "* Bounds:",
+        sep = "\n"
+      )
+      print(bounds, row.names = FALSE, class = FALSE)
+      invisible(self)
+    }
+  ),
+
+  active = list(
+    #' @field param_set (`ParamSet`) The settings. Change one with, for example,
+    #'   `learner$param_set$values$top_frac <- 0.05`, then train again.
+    param_set = function(value) {
+      # `learner$param_set$values$x <- 1` ends by assigning the same object
+      if (!missing(value) && !identical(value, private$.param_set)) {
+        stop_read_only("param_set", "Change settings with `$param_set$values$<name> <- <value>`.")
+      }
+      private$.param_set
+    },
+    #' @field is_trained (`logical(1)`) Has the learner been trained? Read-only.
+    is_trained = function(value) {
+      if (!missing(value)) stop_read_only("is_trained", "Use `$train(task)`.")
+      !is.null(private$.model)
+    },
+    #' @field bounds (`data.table`) The smallest and largest value of each
+    #'   hyperparameter in the region, on the original scale. Columns:
+    #'   `level` (the values of the `by` column as text, only if the task has
+    #'   one), `parameter`, `lower` and `upper`. Both limits belong to the region,
+    #'   also for integers. Read-only.
+    bounds = function(value) {
+      if (!missing(value)) stop_read_only("bounds", "Use `$train(task)`.")
+      model <- private$.trained()
+      ids <- model$spec$ids
+      tables <- lapply(model$regions, function(region) {
+        u <- do.call(rbind, region_bounds(region, clip = TRUE))
+        limits <- vapply(unit_to_original(u, model$spec), as.double, numeric(2))
+        data.table::data.table(parameter = ids, lower = limits[1, ], upper = limits[2, ])
+      })
+      data.table::rbindlist(tables, idcol = if (!is.null(model$by)) "level")
+    },
+    #' @field volume (`numeric()`) Size of the region as a share of the search
+    #'   space, between 0 and 1. With a `by` column, one named value per level.
+    #'   Read-only.
+    volume = function(value) {
+      if (!missing(value)) stop_read_only("volume", "Use `$train(task)`.")
+      private$.trained()$volume
+    },
+    #' @field outliers (`data.table`) The good configurations that the region
+    #'   leaves out: all columns of the data, their row number `.row` in the
+    #'   data and their `.weight` (see the method `$top()` of [TaskSubspace]). No
+    #'   rows if there are none. Read-only.
+    outliers = function(value) {
+      if (!missing(value)) stop_read_only("outliers", "Use `$train(task)`.")
+      data.table::copy(private$.trained()$outliers)
+    }
+  ),
+
+  private = list(
+    .param_set = NULL,
+    # NULL before training, see `$train()` for the elements
+    .model = NULL,
+
+    # Each learner implements this. `u` and `weight` are the top configurations of
+    # one level, see `top_unit()`; the result is a region.
+    .fit = function(u, weight, spec, settings) {
+      stop("This learner does not implement `.fit()`.", call. = FALSE)
+    },
+
+    # The settings, checked again because paradox allows removing values
+    .settings = function() {
+      values <- private$.param_set$values
+      absent <- setdiff(private$.param_set$ids(tags = "required"), names(values))
+      if (length(absent) > 0) {
+        stop(
+          "Missing setting(s): ", quote_names(absent), ". ",
+          "Set them with `$param_set$values$<name> <- <value>`.", call. = FALSE
+        )
+      }
+      private$.param_set$assert(values, .var.name = "settings")
+      values
+    },
+
+    .trained = function() {
+      if (is.null(private$.model)) {
+        stop("The learner is not trained yet. Call `$train(task)` first.", call. = FALSE)
+      }
+      private$.model
+    }
+  )
+)
+
+# Settings that every learner has. Add further ones with `c()`.
+common_settings <- function() {
+  required <- function(lower, upper) paradox::p_dbl(lower, upper, tags = "required")
+  paradox::ps(
+    top_frac = required(1e-6, 1),
+    max_outlier_frac = required(0, 0.5),
+    min_width = required(1e-4, 1)
+  )
+}
+
+# Like the check by paradox, but the message says what a setting means
+check_common_settings <- function(values) {
+  meaning <- c(
+    top_frac = "the share of the best configurations of each past task to learn from",
+    max_outlier_frac = "the share of these configurations that the region may leave out",
+    min_width = "the smallest width of the region, as a share of the range of a hyperparameter"
+  )
+  space <- common_settings()
+  for (id in names(meaning)) {
+    if (!isTRUE(space$check(values[id]))) {
+      stop(
+        "`", id, "` must be a single number between ", format(space$lower[[id]]), " and ",
+        format(space$upper[[id]]), ". It is ", meaning[[id]], ".", call. = FALSE
+      )
+    }
+  }
+  invisible(values)
+}
+
+# The fitted model of a learner, for functions of this package
+learner_model <- function(learner) {
+  learner$.__enclos_env__$private$.trained()
+}
+
+# number of the region that each row of `data` belongs to
+match_levels <- function(data, by, levels) {
+  if (is.null(by)) {
+    return(rep(1L, nrow(data)))
+  }
+  if (!by %in% names(data)) {
+    stop(
+      "Missing column '", by, "' in `newdata`. The learner has one region for each of its values.",
+      call. = FALSE
+    )
+  }
+  value <- as.character(data[[by]])
+  code <- match(value, levels)
+  if (anyNA(code)) {
+    stop(
+      "Column '", by, "' in `newdata` has value(s) without a region: ",
+      quote_names(unique(value[is.na(code)])), ". The learner knows ", quote_names(levels), ".",
+      call. = FALSE
+    )
+  }
+  code
+}
+
+#' Position of configurations relative to the part of a region in the unit cube
+#'
+#' @param region A region.
+#' @param u Result of `to_unit(extend = TRUE)`.
+#' @return A list with `inside` and `margin`, one value per row. `inside` is
+#'   `TRUE` exactly where `margin >= 0`.
+#' @noRd
+search_margin <- function(region, u) {
+  # not finite, or large enough to overflow
+  far <- rowSums(abs(u) > 1e100) > 0
+  near <- u[!far, , drop = FALSE]
+  inside <- logical(nrow(u))
+  margin <- rep(-Inf, nrow(u))
+  inside[!far] <- region_contains(region, near)
+  margin[!far] <- region_margin(region, near)
+  # a region may reach outside the cube, but such points are never inside. Their
+  # margin is at most that of the cube.
+  beyond <- row_max(pmax(-u, u - 1))
+  outside <- beyond > 0
+  inside[outside] <- FALSE
+  margin[outside] <- pmin(margin[outside], -2 * beyond[outside])
+  # region_contains() has a small tolerance
+  margin[inside] <- pmax(margin[inside], 0)
+  list(inside = inside, margin = margin)
+}

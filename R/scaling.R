@@ -112,11 +112,15 @@ scaling_spec <- function(param_set) {
 #' @param data (`data.frame`) One column per parameter, in any order. Other
 #'   columns are ignored. Zero rows are allowed.
 #' @param spec Result of `scaling_spec()`.
+#' @param extend (`logical(1)`) What happens to values outside the bounds: an
+#'   error, or with `TRUE` a result below 0 or above 1? It is -Inf where a log
+#'   scale is not defined.
 #' @return A numeric matrix with one row per row of `data` and one named column
 #'   per parameter, in the order of the `ParamSet`.
 #' @noRd
-to_unit <- function(data, spec) {
+to_unit <- function(data, spec, extend = FALSE) {
   checkmate::assert_data_frame(data)
+  checkmate::assert_flag(extend)
   absent <- setdiff(spec$ids, names(data))
   if (length(absent) > 0) {
     stop(
@@ -130,12 +134,12 @@ to_unit <- function(data, spec) {
   }
   u <- matrix(NA_real_, nrow(data), length(spec$ids), dimnames = list(NULL, spec$ids))
   for (id in spec$ids) {
-    u[, id] <- column_to_unit(data[[id]], id, spec)
+    u[, id] <- column_to_unit(data[[id]], id, spec, extend)
   }
   u
 }
 
-column_to_unit <- function(value, id, spec) {
+column_to_unit <- function(value, id, spec, extend) {
   fail <- function(...) stop("Column '", id, "' ", ..., call. = FALSE)
   tolerance <- sqrt(.Machine$double.eps)
   lower <- spec$lower[[id]]
@@ -162,11 +166,12 @@ column_to_unit <- function(value, id, spec) {
     value <- round(value)
   }
 
-  # pmax() turns negative values into log(0) = -Inf, which is out of bounds
+  # pmax() turns values without a logarithm into log(0) = -Inf, which is out of
+  # bounds
   x <- if (!spec$logscale[[id]]) {
     value
   } else if (spec$integer[[id]]) {
-    log(pmax(value, 0) + 0.5)
+    log(pmax(value + 0.5, 0))
   } else {
     log(pmax(value, 0))
   }
@@ -179,7 +184,7 @@ column_to_unit <- function(value, id, spec) {
     slack <- tolerance + 8 * .Machine$double.eps * max(abs(c(lower, upper))) / (upper - lower)
     u < -slack | u > 1 + slack
   }
-  if (any(outside)) {
+  if (any(outside) && !extend) {
     show <- function(x) format(x, digits = 12, trim = TRUE)
     fail(
       "has ", sum(outside), " value(s) outside the bounds [",
@@ -189,7 +194,8 @@ column_to_unit <- function(value, id, spec) {
       "Remove these rows or widen the bounds in `param_set`."
     )
   }
-  pmin(pmax(u, 0), 1)
+  u[!outside] <- pmin(pmax(u[!outside], 0), 1)
+  u
 }
 
 #' Map points in the unit cube to paradox's internal scale

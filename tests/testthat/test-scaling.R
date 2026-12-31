@@ -445,3 +445,20 @@ test_that("messages show small violations of the bounds", {
   spec <- scaling_spec(paradox::ps(k = paradox::p_int(1, 1e7)))
   expect_error(to_unit(data.frame(k = 10000001), spec), "10000001")
 })
+
+test_that("with extend, values outside the bounds continue the scale", {
+  spec <- scaling_spec(paradox::ps(
+    x = paradox::p_dbl(0, 10), r = paradox::p_dbl(0.01, 1, logscale = TRUE),
+    k = paradox::p_int(1, 10), l = paradox::p_int(0, 9, logscale = TRUE)
+  ))
+  data <- data.frame(x = c(5, 20, -10), r = c(0.1, 100, 0), k = c(1, 11, 0), l = c(0, 99, -1))
+  u <- to_unit(data, spec, extend = TRUE)
+  expect_equal(u[, "x"], c(0.5, 2, -1))
+  expect_equal(u[, "r"], c(0.5, 2, -Inf))
+  expect_equal(u[, "k"], c(0.05, 1.05, -0.05))
+  expect_equal(u[, "l"], c(0, log(99.5 / 0.5) / log(10 / 0.5), -Inf))
+  # inside the bounds nothing changes, and other errors remain
+  expect_identical(u[1, , drop = FALSE], to_unit(data[1, ], spec))
+  expect_error(to_unit(data, spec), "outside the bounds")
+  expect_error(to_unit(transform(data, x = NA_real_), spec, extend = TRUE), "missing")
+})

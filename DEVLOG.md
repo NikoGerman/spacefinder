@@ -107,3 +107,50 @@ ellipse and two discs. A few runs far away look good by chance.
 **Example:** the best 10 percent of the Adam runs span `max_depth` 1 to 19,
 although the good area is 5 to 12. Only seven misleading runs cause this, which is why
 learners need to discard outliers.
+
+## Iteration 5: learner base and Box (31 December 2026)
+
+**Planned:** a common base class for all learners and the Box learner, which can
+discard outliers. The plan had foreseen a solver with a penalty `lambda` for this.
+
+**What happened:** Box discards outliers directly, up to `max_outlier_frac` of the
+total weight, and needs no solver. The search (`R/trim_box.R`) repeatedly
+replaces the interval of one parameter by the shortest one that still keeps
+enough weight, from two starting points. The solver and `lambda` move to
+iteration 6.
+
+**How good the search is:** with one parameter it is exact. On 2600 random cases
+with 12 to 14 points and 2 or 3 parameters, compared with trying all boxes, it
+found the smallest box in 97.5%, was 0.2% larger on average and 37% at worst. On
+`svm_runs` (676 points) with a limit of 0.1 it is 0.1% larger than the smallest.
+5000 points with 10 parameters take up to 1 second at the default limit and about
+2.5 seconds at the largest limit of 0.5.
+
+**First idea that was not enough:** cutting off one end after the other, always
+the best ratio of volume to weight, and stopping there. In 60 random
+cases with 12 points, 3 parameters and a cluster of good points this found the
+smallest box in only 23%, and the boxes were 48% larger on average.
+
+**Example:** covering all of the best 10 percent of the Adam runs in
+`benchmark_data` takes 70% of the search space. With `max_outlier_frac = 0.05` the
+box drops exactly the seven misleading runs and has `max_depth` 5 to 12, the true
+range, and `learning_rate` 1.06e-4 to 9.65e-3 (truth: 1e-4 to 1e-2). With 0.1 it
+also drops eight good runs and becomes slightly too small.
+
+**Review:** the review found no error in the maths, but more search code than
+needed. A shortcut that merged points in the middle saved little time and is
+gone. A comparison during the clean-up then showed that rounding in this shortcut
+could stop training with an error on large data at the largest limit of 0.5. A third
+starting point and a second round of reopening are gone too. Boxes are 0 to 2%
+larger on average as a result. The review also asked for tests that fail when
+single parts of the code are wrong.
+
+**Effect on real data:** the review measured regret on `svm_runs` (28 data sets, 8
+folds, median after 5 random configurations, `top_frac` 0.1, 0 is best). The full
+space gives 0.27.
+
+| `max_outlier_frac` | 0 | 0.05 | 0.1 | 0.2 | 0.3 |
+|---|---|---|---|---|---|
+| Regret | 0.26 | 0.19 | 0.16 | 0.10 | 0.08 |
+
+The 90% quantile is best at 0.2. The default stays 0.1 until iteration 10.

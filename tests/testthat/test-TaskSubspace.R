@@ -214,6 +214,7 @@ test_that("unusable data is an error", {
   expect_error(make(runs()[0, ]), "no rows")
   expect_error(make(cbind(runs(), auc = 1)), "duplicated column names")
   expect_error(make(cbind(runs(), .weight = 1)), "'.weight'")
+  expect_error(make(cbind(runs(), .row = 1)), "'.row'")
 })
 
 test_that("unusable targets are an error", {

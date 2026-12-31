@@ -34,7 +34,7 @@ TaskSubspace <- R6::R6Class("TaskSubspace",
     #' @param data (`data.frame` or `data.table`) One row per evaluated
     #'   configuration and one column per hyperparameter in `param_set`, on the
     #'   original scale (not logged). Further columns are kept. It must have at
-    #'   least one row and no column named `.weight`.
+    #'   least one row and no column named `.weight` or `.row`.
     #' @param target (`character(1)`) Numeric column with the performance of each
     #'   configuration. All values must be finite, so remove failed runs first.
     #' @param direction (`character(1)`) `"maximize"` or `"minimize"`. There is
@@ -60,8 +60,12 @@ TaskSubspace <- R6::R6Class("TaskSubspace",
       if (anyDuplicated(names(data))) {
         stop("`data` has duplicated column names. Rename them.", call. = FALSE)
       }
-      if (".weight" %in% names(data)) {
-        stop("`data` has a column '.weight', which `$top()` adds. Rename it.", call. = FALSE)
+      reserved <- intersect(c(".weight", ".row"), names(data))
+      if (length(reserved) > 0) {
+        stop(
+          "`data` has column(s) ", quote_names(reserved), ". ",
+          "These names are used for results of this package. Rename the column(s).", call. = FALSE
+        )
       }
       checkmate::assert_string(target)
       if (!checkmate::test_choice(direction, c("maximize", "minimize"))) {
@@ -234,8 +238,8 @@ stop_direction <- function() {
   )
 }
 
-stop_read_only <- function(field) {
-  stop("`", field, "` is read-only. Create a new TaskSubspace to change it.", call. = FALSE)
+stop_read_only <- function(field, hint = "Create a new TaskSubspace to change it.") {
+  stop("`", field, "` is read-only. ", hint, call. = FALSE)
 }
 
 check_target <- function(value, column) {

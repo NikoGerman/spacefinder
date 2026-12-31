@@ -111,8 +111,8 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 | Setting | Replaces | Meaning |
 |---|---|---|
 | `top_frac` | `q_val` | Share kept per task. 0.1 equals the old `q_val = 0.9`. |
-| `max_outlier_frac` | | Picks `lambda` from a fixed grid: the largest value whose outlier share stays under this limit. |
-| `lambda` | `lambda` | Expert override; cannot be combined with `max_outlier_frac`. |
+| `max_outlier_frac` | | Largest share of the good configurations that may be left out. Box discards them directly; Ellipsoid and Parallelotope pick the largest `lambda` from a fixed grid that respects the limit. |
+| `lambda` | `lambda` | Not for Box. Expert override; cannot be combined with `max_outlier_frac`. |
 | `min_width` | | Smallest width per direction, default 0.01 of the range. |
 | `density` | `augment()` | `"uniform"` or `"beta"`. |
 
@@ -149,7 +149,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 ### Defaults that follow from real data
 
 - **Outliers must be allowed by default.** With hard constraints, one unusual task is enough to blow up the region: the top 10% of the SVM runs over 28 data sets span 98% of the search space (top 5%: 71%).
-- The default for `max_outlier_frac` is chosen in iteration 10 from the benchmarks in section 6, not by taste.
+- The default for `max_outlier_frac` is chosen in iteration 10 from the benchmarks in section 6, not by taste. First evidence with the finished Box on `svm_runs` (top 10%, 5 random configurations, median regret; full space 0.27): 0.26 without discarding, 0.16 at 0.1, 0.10 at 0.2, 0.08 at 0.3. The unlucky cases (90% quantile) are best at 0.2, so 0.2 is the leading candidate.
 - Volumes in `u` are not comparable between Box and the tilted shapes when integer ranges are small, because only Box covers whole cells. Compare shapes by regret.
 
 ### After 1.0
@@ -201,8 +201,8 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 2 | **Scaling layer.** `ParamSet` to `u` and back; double, integer, log scale. Clear error for unknown transformations. | M | Round trips exact to 1e-10 |
 | 3 | **TaskSubspace.** `direction`, `task_col`, `by`, top selection, task weights. | M | Minimising `1 - auc` selects the same rows as maximising `auc` |
 | 4 | **Region geometry.** Internal box, parallelotope and ellipsoid: contains, margin, volume, sample, bounds, cube mapping. No CVXR. | L | Known shapes recovered; samples uniform and inside |
-| 5 | **Learner base and Box.** Settings, solver wrapper, containment check, outlier-based `lambda`. Hard constraints need no solver. | L | Result unchanged when units are rescaled |
-| 6 | **Ellipsoid.** Vectorised constraints and `min_width`. | M | Axes 3 and 1 recovered; constant column works |
+| 5 | **Learner base and Box.** Settings, predict, bounds, outliers. Box discards outliers directly, without a solver. | L | Result unchanged when units are rescaled; Box recovers the known area of Adam in `benchmark_data` |
+| 6 | **Ellipsoid.** Solver wrapper with containment check, `lambda` from `max_outlier_frac`, vectorised constraints and `min_width`. | M | Axes 3 and 1 recovered; constant column works |
 | 7 | **Parallelotope.** Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |

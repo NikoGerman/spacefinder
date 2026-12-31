@@ -24,7 +24,8 @@
 #'   column. One region is learned for each of its values.
 #' @param ... Must be empty.
 #' @return A [TaskSubspace].
-#' @seealso [TaskSubspace] for the methods and fields of the result.
+#' @seealso [TaskSubspace] for the methods and fields of the result,
+#'   [LearnerSubspaceBox] to learn a region from it.
 #' @export
 #' @examples
 #' task <- as_task_subspace(

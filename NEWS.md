@@ -6,11 +6,18 @@ Start of a rewrite towards 1.0.0.
 
 * The previous implementation (learners, task class, methods, plots and
   vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
-  The new API is not complete yet: regions cannot be learned.
+  The new API is not complete yet: only boxes can be learned, and not yet handed
+  to tuners.
 * R 4.3.0 or later is now required.
 
 ## New features
 
+* `LearnerSubspaceBox` learns a range for each hyperparameter from the best past
+  configurations. It leaves out unusual ones, up to the share
+  `max_outlier_frac`, if this makes the ranges smaller. The result does not
+  depend on units. `$predict()` tells whether a configuration is inside, and
+  `$bounds`, `$volume` and `$outliers` describe the result. The help page
+  `LearnerSubspace` explains what all learners have in common.
 * `TaskSubspace` and `as_task_subspace()` hold past tuning runs with their
   search space and an explicit `direction`, so minimised measures work.
   Tasks (`task_col`) and a categorical column (`by`) are optional.

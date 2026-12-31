@@ -327,9 +327,14 @@ widen_to_cells <- function(lower, upper, spec) {
   list(lower = bounds[1, ], upper = bounds[2, ])
 }
 
-# lower and upper edge in `u` of the cell that belongs to integer k
+# lower and upper edges in `u` of the cells that belong to the integers k, one
+# column per integer
 cell_edges <- function(k, id, spec) {
-  edges <- if (spec$logscale[[id]]) log(c(max(k, 0.5), k + 1)) else k + c(-0.5, 0.5)
+  edges <- if (spec$logscale[[id]]) {
+    rbind(log(pmax(k, 0.5)), log(k + 1))
+  } else {
+    rbind(k - 0.5, k + 0.5)
+  }
   (edges - spec$lower[[id]]) / (spec$upper[[id]] - spec$lower[[id]])
 }
 

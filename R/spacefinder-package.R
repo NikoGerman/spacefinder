@@ -3,10 +3,10 @@
 #' results of past tuning runs, to be searched by 'mlr3' tuners.
 #'
 #' The package is being rewritten. This development version can prepare past
-#' tuning runs with [as_task_subspace()] and select their best configurations,
-#' and contains the data sets [svm_runs] (real) and [benchmark_data]
-#' (simulated); the learning functions
-#' are not available yet.
+#' tuning runs with [as_task_subspace()] and learn a range for each
+#' hyperparameter with [LearnerSubspaceBox]. Handing the result to 'mlr3' tuners
+#' is not possible yet. The data sets [svm_runs] (real) and [benchmark_data]
+#' (simulated) are included for examples.
 #'
 #' @references
 #' Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).

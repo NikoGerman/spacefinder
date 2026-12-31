@@ -9,7 +9,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 2 Scaling layer
 - [x] 3 TaskSubspace
 - [x] 4 Region geometry
-- [ ] 5 Learner base and Box
+- [x] 5 Learner base and Box
 - [ ] 6 Ellipsoid
 - [ ] 7 Parallelotope
 - [ ] 8 mlr3 outputs
@@ -85,7 +85,7 @@ Rules:
 - Try CLARABEL, then SCS. ECOS is not installed by default.
 - Never trust the status alone. After each solve, check that every point meets its constraint within tolerance, otherwise error.
 - Keep only numeric results in the model, never CVXR objects.
-- With hard constraints, Box is min and max per column, widened symmetrically to `min_width` where narrower. Do not call a solver.
+- Box never calls a solver and has no `lambda`: `trim_box()` discards outliers, then it takes min and max per column, widens to `min_width` where narrower (moved inside [0,1]) and to whole integer cells.
 
 ## Code rules
 

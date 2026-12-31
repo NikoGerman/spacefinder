@@ -71,5 +71,6 @@ task
 head(task$top(0.1))
 }
 \seealso{
-\link{TaskSubspace} for the methods and fields of the result.
+\link{TaskSubspace} for the methods and fields of the result,
+\link{LearnerSubspaceBox} to learn a region from it.
 }
