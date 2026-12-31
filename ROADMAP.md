@@ -111,8 +111,8 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 | Setting | Replaces | Meaning |
 |---|---|---|
 | `top_frac` | `q_val` | Share kept per task. 0.1 equals the old `q_val = 0.9`. |
-| `max_outlier_frac` | | Largest share of the good configurations that may be left out. Box discards them directly; Ellipsoid and Parallelotope pick the largest `lambda` from a fixed grid that respects the limit. |
-| `lambda` | `lambda` | Not for Box. Expert override; cannot be combined with `max_outlier_frac`. |
+| `max_outlier_frac` | | Largest share of the good configurations that may be left out. All learners discard them directly. |
+| (none) | `lambda` | Removed. For the same limit, the penalty gave larger regions than discarding directly (17% larger in the median, for the planned grid). |
 | `min_width` | | Smallest width per direction, default 0.01 of the range. |
 | `density` | `augment()` | `"uniform"` or `"beta"`. |
 
@@ -202,8 +202,8 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 3 | **TaskSubspace.** `direction`, `task_col`, `by`, top selection, task weights. | M | Minimising `1 - auc` selects the same rows as maximising `auc` |
 | 4 | **Region geometry.** Internal box, parallelotope and ellipsoid: contains, margin, volume, sample, bounds, cube mapping. No CVXR. | L | Known shapes recovered; samples uniform and inside |
 | 5 | **Learner base and Box.** Settings, predict, bounds, outliers. Box discards outliers directly, without a solver. | L | Result unchanged when units are rescaled; Box recovers the known area of Adam in `benchmark_data` |
-| 6 | **Ellipsoid.** Solver wrapper with containment check, `lambda` from `max_outlier_frac`, vectorised constraints and `min_width`. | M | Axes 3 and 1 recovered; constant column works |
-| 7 | **Parallelotope.** Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
+| 6 | **Ellipsoid.** Own solver for the smallest ellipsoid with `min_width`, and direct discarding of outliers. | M | Axes 3 and 1 recovered; constant column works |
+| 7 | **Parallelotope.** Generalise the solver of iteration 6 to the infinity norm (a scratch test worked). Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
 | 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen |
@@ -224,7 +224,8 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 ## 8. Dependencies
 
 - **Depends:** R (>= 4.3.0)
-- **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1), CVXR (>= 1.9.3)
+- **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1). CVXR (>= 1.9.3) only if iteration 7 cannot do without it
+- **Compiled code:** none for now. The slow part of the ellipsoid is one function, `solve_barrier()`. If validation in iteration 10 is too slow, port it to C and keep the R version as a test reference
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
 - **Removed:** knitr (from Imports), generics, patchwork, scales
 
@@ -233,6 +234,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 - [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
 - [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
 - [ ] Every example under 5 s, no more than two cores, no `\dontrun`
+- [ ] Tests in CRAN mode under about a minute in total (52 s after iteration 6), or move more to `skip_on_cran()`
 - [ ] Suggested packages guarded with `requireNamespace()` in examples, tests and vignettes
 - [ ] `\value` in every exported Rd file
 - [ ] DESCRIPTION: Title in title case, method reference `Perrone et al. (2019) <doi:10.48550/arXiv.1909.12552>`, `URL` and `BugReports`
@@ -243,7 +245,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 1. **Agreed:** the API breaks without wrappers.
 2. **Agreed:** Polygon stays as the middle ground, renamed `LearnerSubspaceParallelotope` and fitted in several frames.
-3. **Forced by CVXR:** R >= 4.3.
+3. **Open:** R >= 4.3 was forced by CVXR. If iteration 7 does without it, an older version may be possible.
 
 ## References
 

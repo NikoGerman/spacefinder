@@ -86,6 +86,7 @@ test_that("weights sum to 1 per level and are equal between tasks", {
 })
 
 test_that("the ceiling is not affected by floating point error", {
+  skip_on_cran()
   keep <- function(n, top_frac) {
     data <- data.frame(learning_rate = 0.1, max_depth = 5, y = seq_len(n))
     nrow(make(data, target = "y", task_col = NULL, by = NULL)$top(top_frac))

@@ -16,9 +16,10 @@ al. (2019)](https://doi.org/10.48550/arXiv.1909.12552).
 ## Status
 
 The package is being rewritten. The development version can prepare past
-tuning runs with `as_task_subspace()` and learn a range for each
-hyperparameter with `LearnerSubspaceBox`, leaving out unusual results.
-It cannot hand the ranges to tuners yet. The data sets `svm_runs` (real
+tuning runs with `as_task_subspace()` and learn a promising region from
+them, leaving out unusual results: a range for each hyperparameter with
+`LearnerSubspaceBox`, or an ellipsoid with `LearnerSubspaceEllipsoid`.
+It cannot hand the regions to tuners yet. The data sets `svm_runs` (real
 tuning runs) and `benchmark_data` (simulated) are included. See
 [NEWS.md](NEWS.md) for changes.
 

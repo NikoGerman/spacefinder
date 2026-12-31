@@ -6,7 +6,7 @@
 \description{
 Learns a box: one lower and one upper limit per hyperparameter. This is the
 simplest region and the easiest to read. It cannot express that good values of
-one hyperparameter depend on another.
+one hyperparameter depend on another. \link{LearnerSubspaceEllipsoid} can.
 }
 \details{
 The box should be small and still cover the good configurations of the past

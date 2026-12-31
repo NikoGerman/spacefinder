@@ -3,6 +3,7 @@
 S3method(as_task_subspace,TaskSubspace)
 S3method(as_task_subspace,data.frame)
 export(LearnerSubspaceBox)
+export(LearnerSubspaceEllipsoid)
 export(TaskSubspace)
 export(as_task_subspace)
 importFrom(R6,R6Class)

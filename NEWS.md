@@ -6,12 +6,16 @@ Start of a rewrite towards 1.0.0.
 
 * The previous implementation (learners, task class, methods, plots and
   vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
-  The new API is not complete yet: only boxes can be learned, and not yet handed
-  to tuners.
+  The new API is not complete yet: only boxes and ellipsoids can be learned, and
+  not yet handed to tuners.
 * R 4.3.0 or later is now required.
 
 ## New features
 
+* `LearnerSubspaceEllipsoid` learns an ellipsoid, in which good values of one
+  hyperparameter can depend on another. It has the same settings and results as
+  `LearnerSubspaceBox`, works if a hyperparameter is constant, and needs no
+  external solver. `$bounds` gives the smallest box around the ellipsoid.
 * `LearnerSubspaceBox` learns a range for each hyperparameter from the best past
   configurations. It leaves out unusual ones, up to the share
   `max_outlier_frac`, if this makes the ranges smaller. The result does not

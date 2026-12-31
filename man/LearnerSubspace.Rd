@@ -9,7 +9,12 @@ describes where they lie. The result is a region: a part of the search space
 that is worth searching on a new task.
 
 This class defines what all learners have in common. It cannot be used
-directly. Use \link{LearnerSubspaceBox} instead.
+directly. Use one of the learners:
+\itemize{
+\item \link{LearnerSubspaceBox} learns one range per hyperparameter.
+\item \link{LearnerSubspaceEllipsoid} learns an ellipsoid, in which good values of one
+hyperparameter can depend on another.
+}
 }
 \section{Settings}{
 \itemize{
@@ -66,7 +71,8 @@ learner
 hyperparameter in the region, on the original scale. Columns:
 \code{level} (the values of the \code{by} column as text, only if the task has
 one), \code{parameter}, \code{lower} and \code{upper}. Both limits belong to the region,
-also for integers. Read-only.}
+also for integers. Only for a box do all combinations of values
+within the bounds belong to the region. Read-only.}
 
     \item{\code{volume}}{(\code{numeric()}) Size of the region as a share of the search
 space, between 0 and 1. With a \code{by} column, one named value per level.
@@ -160,9 +166,9 @@ order, and two columns:
 \item \code{inside} (\code{logical}): is the configuration in the region? Never \code{TRUE}
 outside the bounds of the search space.
 \item \code{margin} (\code{numeric}): how deep inside it lies. 1 is the centre of the
-region, 0 its boundary, and negative values are outside. For a box,
-0.2 means that the hyperparameter closest to its limit has covered 80\%
-of the way from the centre to that limit.
+region, 0 its boundary, and negative values are outside. For
+example, 0.2 means that the configuration has covered 80\% of the way
+from the centre to the boundary.
 }
   }
 }

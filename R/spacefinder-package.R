@@ -3,8 +3,9 @@
 #' results of past tuning runs, to be searched by 'mlr3' tuners.
 #'
 #' The package is being rewritten. This development version can prepare past
-#' tuning runs with [as_task_subspace()] and learn a range for each
-#' hyperparameter with [LearnerSubspaceBox]. Handing the result to 'mlr3' tuners
+#' tuning runs with [as_task_subspace()] and learn a region from them, either a
+#' range for each hyperparameter with [LearnerSubspaceBox] or an ellipsoid with
+#' [LearnerSubspaceEllipsoid]. Handing the result to 'mlr3' tuners
 #' is not possible yet. The data sets [svm_runs] (real) and [benchmark_data]
 #' (simulated) are included for examples.
 #'

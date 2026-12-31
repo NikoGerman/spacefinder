@@ -6,7 +6,11 @@
 #' that is worth searching on a new task.
 #'
 #' This class defines what all learners have in common. It cannot be used
-#' directly. Use [LearnerSubspaceBox] instead.
+#' directly. Use one of the learners:
+#'
+#' * [LearnerSubspaceBox] learns one range per hyperparameter.
+#' * [LearnerSubspaceEllipsoid] learns an ellipsoid, in which good values of one
+#'   hyperparameter can depend on another.
 #'
 #' @details
 #' # Settings
@@ -120,9 +124,9 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #'   * `inside` (`logical`): is the configuration in the region? Never `TRUE`
     #'     outside the bounds of the search space.
     #'   * `margin` (`numeric`): how deep inside it lies. 1 is the centre of the
-    #'     region, 0 its boundary, and negative values are outside. For a box,
-    #'     0.2 means that the hyperparameter closest to its limit has covered 80%
-    #'     of the way from the centre to that limit.
+    #'     region, 0 its boundary, and negative values are outside. For
+    #'     example, 0.2 means that the configuration has covered 80% of the way
+    #'     from the centre to the boundary.
     predict = function(newdata) {
       model <- private$.trained()
       if (inherits(newdata, "TaskSubspace")) {
@@ -179,7 +183,11 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
           format(100 * weight_out, digits = 2), "% of the weight)"
         ),
         paste("* Share of the search space:", toString(trimws(paste(model$levels, share)))),
-        "* Bounds:",
+        if (model$regions[[1]]$shape == "box") {
+          "* Bounds:"
+        } else {
+          "* Bounds (not every combination of values within them is in the region):"
+        },
         sep = "\n"
       )
       print(bounds, row.names = FALSE, class = FALSE)
@@ -206,7 +214,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #'   hyperparameter in the region, on the original scale. Columns:
     #'   `level` (the values of the `by` column as text, only if the task has
     #'   one), `parameter`, `lower` and `upper`. Both limits belong to the region,
-    #'   also for integers. Read-only.
+    #'   also for integers. Only for a box do all combinations of values
+    #'   within the bounds belong to the region. Read-only.
     bounds = function(value) {
       if (!missing(value)) stop_read_only("bounds", "Use `$train(task)`.")
       model <- private$.trained()

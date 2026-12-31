@@ -10,7 +10,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 3 TaskSubspace
 - [x] 4 Region geometry
 - [x] 5 Learner base and Box
-- [ ] 6 Ellipsoid
+- [x] 6 Ellipsoid
 - [ ] 7 Parallelotope
 - [ ] 8 mlr3 outputs
 - [ ] 9 Archive import
@@ -74,7 +74,10 @@ Rules:
 - A sampler for hyperband must leave out the budget parameter.
 - `as_param_set()` returns the bounding box. Say in its documentation that it loses the shape.
 
-## CVXR rules (>= 1.9.3)
+## Solvers
+
+- Ellipsoid uses our own `enclose_points()` (barrier Newton method, always feasible) and `trim_ellipsoid()`. No CVXR, no `lambda`. Plan for iteration 7: generalise it to the infinity norm, so that CVXR is not needed at all.
+- CVXR is only a reference for checking results in scratch scripts. The rules below apply there, or if iteration 7 needs it after all.
 
 - Write `||.||_inf` as linear constraints (`<= rhs` and `>= -rhs` per column).
 - Use `psolve()`, `value()`, `status()`. Not `solve()` or `$getValue()`.
@@ -89,7 +92,7 @@ Rules:
 
 ## Code rules
 
-- Imports: R6, checkmate, data.table, paradox, CVXR. Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
+- Imports: R6, checkmate, data.table, paradox (CVXR only if iteration 7 cannot do without). Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
 - Use `pkg::fun()` or `@importFrom`, never `@import` (except data.table) and never `:::`.
 - Suggested packages always behind `requireNamespace()`.
 - Validate public inputs with checkmate. Errors via `stop(..., call. = FALSE)` that say how to fix the problem.

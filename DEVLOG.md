@@ -154,3 +154,65 @@ space gives 0.27.
 | Regret | 0.26 | 0.19 | 0.16 | 0.10 | 0.08 |
 
 The 90% quantile is best at 0.2. The default stays 0.1 until iteration 10.
+
+## Iteration 6: Ellipsoid (31 December 2026)
+
+**Planned:** a learner that fits the smallest ellipsoid with CVXR, with a penalty
+`lambda` chosen so that `max_outlier_frac` is respected.
+
+**What happened:** `LearnerSubspaceEllipsoid` needs neither CVXR nor `lambda`. Two
+ways were compared first. (a) The plan: 16 values of `lambda`, take the largest
+one that respects the limit, then fit again to the points inside. (b) Discard
+points directly, as Box does, and compute each smallest ellipsoid with our own
+Newton solver (`R/enclose_points.R`). On 24 combinations of data set and limit, in
+2 to 10 dimensions, (a) was never smaller, 17% larger in the median and 4.3 times
+as large at worst, because a penalty rarely uses the whole limit. A stronger
+version of (a), which fills the limit for every `lambda` and takes the best,
+comes closer: 2% larger in the median, 1.5% smaller at best and 2.4 times as large
+at worst. CLARABEL also failed on some problems, so SCS had to take over. The
+package uses (b), and CVXR is not a dependency.
+
+**How good the solver is:** a lower bound from the dual problem proves each result.
+On 1500 random cases (1 to 10 parameters, 1 to 400 points, also constant,
+collinear, equal and integer data) the volume was about 0.0002% above it at most (0.005% in
+the harder cases of the review). CVXR
+gives the same volumes.
+
+**How good the search was at first:** compared with trying all choices of points, it found
+the smallest ellipsoid in 96% of 180 random cases with 12 points and 2 parameters
+(0.3% larger on average, 23% at worst), and in 88% of 180 cases with 11 points and
+3 parameters (2.1% larger on average, 66% at worst). At a limit of 0.1 it was at
+most 3% larger. The bad cases have a higher limit and few points left (6 to 9);
+the slow tests contain one that is 83% larger.
+
+**Review:** the review compared the solver with CVXR on 120 further cases, and CVXR
+never found a smaller ellipsoid. It found one failure: for `min_width` near 1e-4
+the solver could stop with an error, because the points were not centred before
+solving. That is fixed (12 failures in 400 hard cases before, none now). It also
+showed that the search missed more than stated above, also with 40 to 200 points.
+The search now has additional starts around single points. On 120 new small cases it
+found the smallest ellipsoid every time (92% before), and on 25 sets of 60 to 300
+points it was up to 16% smaller and never larger. Rare bad cases remain: with 8
+points of which 4 may be left out, one result is 6 times too large.
+`svm_runs` takes about 0.6 seconds, 5000 points with 10 parameters about 3.5.
+
+**Example:** the good area of SGD in `benchmark_data` is an ellipse with semi-axes
+0.42 and 0.12 at 45 degrees. With `max_outlier_frac = 0.05` the learner finds 0.42
+and 0.11 at 45 degrees and leaves out both misleading runs, but also six good
+ones. With 0.1 it leaves out 14 good runs and becomes slightly too small.
+
+**Found on the way:** the solver stopped when `n / t <= gap` with `t = n / gap`.
+In floating point `7 / (7 / gap)` can be larger than `gap`, and the loop never
+ended. A test covers this now. Another surprise: more accurate fits during the
+search gave worse results, up to 5% larger on `svm_runs`. A loose fit shows which
+points pull hardest, and the search then leaves these out first.
+
+**Effect on real data:** regret on `svm_runs` as for iteration 5 (28 data sets, 8
+folds, median after 5 random configurations, mean of 6 random assignments to
+folds; 0 is best, the full space gives 0.27). The two shapes do not differ more
+than the assignments do.
+
+| `max_outlier_frac` | 0 | 0.1 | 0.2 | 0.3 |
+|---|---|---|---|---|
+| Box | 0.26 | 0.16 | 0.10 | 0.08 |
+| Ellipsoid | 0.27 | 0.16 | 0.10 | 0.09 |
