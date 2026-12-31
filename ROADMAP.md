@@ -78,7 +78,7 @@ Writing the constraints as one matrix expression instead of one per row cut an e
 - Ellipsoid: `||z||_2 <= 1`, A symmetric positive definite.
 - **Volume** always means the share of the original search space, clipped to its bounds. In a test, 8% of the SGD ellipsoid lay outside the bounds.
 - **Integers:** every integer k owns a cell of `u` and is stored at a fixed point inside it. On the linear scale all cells are equal and k sits at the centre. On the log scale the cell runs from log k to log(k + 1), k is stored as `log(k + 0.5)`, and 0 is stored as log(0.5), the lower edge of its cell. Integers are continuous while fitting and decoded on output. Normalising by the bounds and rounding, as first planned, would give the two end values only half the weight. Decoding can move a point just outside the region, so tests check membership before decoding.
-- **Integer cells at the edge of a region:** a boundary through a stored point cuts the end cells in half, so Box covers the whole cells of its end values. An upper cell edge decodes to the *next* integer, and grid search does evaluate the edges. Cell-aligned bounds are therefore pulled inwards by 1e-6 of the **cell width** (not a fixed amount in `u`), and a test checks that both ends decode to the end integers. Iteration 4 checks the effect for the tilted shapes.
+- **Integer cells at the edge of a region:** a boundary through a stored point cuts the end cells (in half on the linear scale), so Box covers the whole cells of its end values. An upper cell edge decodes to the *next* integer, and grid search does evaluate the edges. Cell-aligned bounds are therefore pulled inwards by 1e-6 of the **cell width** (or by the rounding error, if that is larger), and a test checks that both ends decode to the end integers. Tilted shapes get no such treatment: in simulated fits, covering whole cells made them clearly larger (up to 3 times in most cases, far more when only a diagonal of integer pairs was good) without need, because every training configuration stays reachable. Their end levels are drawn less often, which is accepted.
 
 ## 4. Target API
 
@@ -150,6 +150,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 
 - **Outliers must be allowed by default.** With hard constraints, one unusual task is enough to blow up the region: the top 10% of the SVM runs over 28 data sets span 98% of the search space (top 5%: 71%).
 - The default for `max_outlier_frac` is chosen in iteration 10 from the benchmarks in section 6, not by taste.
+- Volumes in `u` are not comparable between Box and the tilted shapes when integer ranges are small, because only Box covers whole cells. Compare shapes by regret.
 
 ### After 1.0
 

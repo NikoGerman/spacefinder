@@ -64,3 +64,33 @@ relative 1e-12 first.
 cases. The review found that a data column named `selected` broke `$top()`,
 because data.table looks up names among the columns first, and that scores equal
 up to floating point error were not treated as ties. Both are fixed and tested.
+
+## Iteration 4: region geometry (31 December 2026)
+
+**Planned:** internal boxes, parallelotopes and ellipsoids in `u` with
+membership, margin, bounds, volume, uniform sampling and the map from the cube,
+plus a helper that widens boxes to whole integer cells.
+
+**What happened:** `R/region.R` holds a region as a plain list, defined by
+`z = A u + b`. Nothing is exported and no solver is used. The volume inside the
+bounds is exact for boxes and for regions inside the cube, and otherwise counted
+on a fixed point sequence that leaves the random number generator alone.
+
+**Review:** no error in the maths. The first volume method averaged exact shares
+along lines and was more accurate than needed. The review showed that counting
+2^17 points gives an error of about 1% at worst for fitted regions, with far less
+code, so it replaced the first method. The review also found that very large
+integers in a narrow log range could decode to a neighbour. That is fixed.
+
+**Integer cells:** a box through the stored values 4 and 6 of `p_int(1, 10)`
+draws them half as often as 5 (25%, 50%, 25%). Widened to whole cells, each gets
+one third. Pulling the bounds in by 1e-6 of the cell width is not enough for
+huge log-scale ranges: between 10 million and the largest integer, 12% of the
+upper ends (integers drawn evenly on the log scale) still decoded to the next integer. The gap is now at least as large as the
+rounding error.
+Tilted shapes stay as they are: fitting them to whole cells made them larger and
+less precise.
+
+**Example:** 0 on a log scale is stored exactly on the edge of its cell, so the
+inward pull puts it just outside the box. `region_contains()` therefore accepts
+points up to 1e-5 of the half-width outside.

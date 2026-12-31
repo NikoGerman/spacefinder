@@ -18,3 +18,4 @@ data-raw/
 ^README\.html$
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
+^tests/testthat/_problems$

@@ -8,7 +8,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 1 Scaffold and CI
 - [x] 2 Scaling layer
 - [x] 3 TaskSubspace
-- [ ] 4 Region geometry
+- [x] 4 Region geometry
 - [ ] 5 Learner base and Box
 - [ ] 6 Ellipsoid
 - [ ] 7 Parallelotope
@@ -64,7 +64,7 @@ Rules:
 - Ellipsoid: A symmetric positive definite. Semi-axes are the eigenvalues of `A^-1`, with no square root.
 - Uniform sampling: sample `z` uniformly in the canonical shape, map back, reject points outside [0,1]^p.
 - Volume: share of [0,1]^p, clipped to the bounds.
-- Integers: every integer owns a cell of `u` and is stored inside it, at `(k - lower + 0.5) / (upper - lower + 1)`, or at the normalised `log(k + 0.5)` on log scale (cells unequal, not the centre). Continuous while fitting, decoded only on output. Test membership before decoding. Region bounds never lie exactly on a cell edge (ROADMAP section 3).
+- Integers: every integer owns a cell of `u` and is stored inside it, at `(k - lower + 0.5) / (upper - lower + 1)`, or at the normalised `log(k + 0.5)` on log scale (cells unequal, not the centre). Continuous while fitting, decoded only on output. Test membership with `region_contains()`, never `margin >= 0`, and before decoding. Region bounds never lie exactly on a cell edge (ROADMAP section 3); use `widen_to_cells()` for Box, nothing for the tilted shapes.
 
 ## paradox and mlr3 rules
 
@@ -81,6 +81,7 @@ Rules:
 - Dimensions as a vector: `Variable(c(p, p), PSD = TRUE)`. A second positional argument is the name.
 - One matrix constraint, not one per row.
 - Always include the minimum width: `lambda_max(A) <= 2 / min_width` (on P for Parallelotope).
+- CLARABEL often fails for the infinity-norm problem with the minimum-width constraint; look for a rescaling in iteration 7 before relying on SCS.
 - Try CLARABEL, then SCS. ECOS is not installed by default.
 - Never trust the status alone. After each solve, check that every point meets its constraint within tolerance, otherwise error.
 - Keep only numeric results in the model, never CVXR objects.
