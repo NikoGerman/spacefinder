@@ -46,7 +46,7 @@ The main session plans, delegates, checks results and talks to Niko. Agents live
 
 Rules:
 
-- Each iteration: one coding agent, then `reviewer`, then fixes, then Niko confirms the commits.
+- Each iteration: one coding agent, then `reviewer`, then fixes, then commit.
 - Never let an agent review its own work.
 - Hand over the iteration number, the files in scope and the "Done when" criterion. Agents start without this conversation.
 - Two agents may not edit the same files at once. Run in parallel only for separate files, such as code and documentation.
@@ -113,10 +113,11 @@ Test properties, not just that code runs. The old suite checked mostly classes a
 ## Documentation
 
 - Every export has `@param`, `@return` and a runnable example under 5 s. No `\dontrun`.
+- Claims about benefits use real data (`svm_runs`, ROADMAP section 6), never only `benchmark_data`.
 - At most two cores in examples, tests and vignettes.
 
 ## Commits
 
-`type(scope): imperative sentence`, then `Refs #issue`. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. State the message and wait for confirmation before committing.
+`type(scope): imperative sentence`, then `Refs #issue`. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. Author: `Nikolai German <129080480+NikoGerman@users.noreply.github.com>`. Reviewed work goes to the branch `rewrite`; never push to `main` or change tags and releases without asking.
 
 After each iteration, add to `DEVLOG.md`: what was planned, what happened, one concrete example.

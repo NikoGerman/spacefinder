@@ -2,7 +2,7 @@
 
 Replaces the 11-iteration plan from April 2026 (target 0.3.0). Written 31 December 2026 against commit `8bb578e` (`main` and `rewrite` are identical).
 
-**Goal:** a first CRAN release at 1.0.0 that learns promising regions from past tuning runs and hands them to any mlr3 tuner, with evidence of how well each region transfers to a new task.
+**Goal:** a first CRAN release at 1.0.0 that learns promising regions from past tuning runs and hands them to any mlr3 tuner, with evidence on real data of how well each region transfers to a new task.
 
 ## 1. Where things stand
 
@@ -121,7 +121,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 ### In 1.0.0
 
 1. **Search inside any shape (`$as_search_space()`).** Tuners see a plain cube `z`, and a paradox `.extra_trafo` maps it into the region. For Box and Parallelotope the map is linear and keeps an even spread; for the ellipsoid it does not (see 2.1). *Tested:* `random_search`, `grid_search` and `mbo` (with a custom surrogate) all ran inside a rotated ellipsoid. The obvious alternative, paradox's `.constraint`, does not work here: random search ignored it and only 7% of its points were inside.
-2. **Leave-one-task-out validation (`resample_subspace()`, `tune_subspace()`).** Fit on all tasks but one, then report how many of the held-out task's top configurations the region covers, and its volume. This answers which shape and which settings to use, and is the strongest argument for the package. Prototype on `benchmark_data`, top 10%, hard constraints, normalised with the observed range of the full data (`learning_rate` 1.71e-5 to 0.416 on the log scale, `max_depth` 3 to 15). Volumes depend on these bounds; the wider `ParamSet` in section 4 gives smaller ones:
+2. **Leave-one-task-out validation (`resample_subspace()`, `tune_subspace()`).** Fit on all tasks but one, then report three things for the held-out task: **regret** (how close random search gets to the best known result with a small budget, inside the region against the full space), coverage of its top configurations, and volume. Regret is the main criterion, because on real data smaller regions with less coverage often gave better results (section 6). This answers which shape and which settings to use, and is the strongest argument for the package. Prototype on `benchmark_data`, top 10%, hard constraints, normalised with the observed range of the full data (`learning_rate` 1.71e-5 to 0.416 on the log scale, `max_depth` 3 to 15). Volumes depend on these bounds; the wider `ParamSet` in section 4 gives smaller ones:
 
    | Optimizer | Learner | Coverage | Volume |
    |---|---|---|---|
@@ -146,6 +146,11 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 5. **Densities for every shape.** Box shapes get a Beta per axis. For the ellipsoid, `r^p` is uniform when points are uniform in the ball, so a Beta on `r^p` with a uniform direction extends the same idea. Fitted on top configurations with rank-based weights. The current code uses all configurations in the region, weighted by the raw measure, which fails for negative or minimised measures.
 6. **Warm starts (`$as_design(n)`).** The `design_points` tuner evaluated sampler output directly in a test.
 
+### Defaults that follow from real data
+
+- **Outliers must be allowed by default.** With hard constraints, one unusual task is enough to blow up the region: the top 10% of the SVM runs over 28 data sets span 98% of the search space (top 5%: 71%).
+- The default for `max_outlier_frac` is chosen in iteration 10 from the benchmarks in section 6, not by taste.
+
 ### After 1.0
 
 - **Unions of regions** for several separate peaks (RMSprop above). Most useful next step.
@@ -157,13 +162,40 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 
 Formal `mlr3::Learner` inheritance, a formula interface (it cannot carry bounds or scales), and multi-objective tuning.
 
-## 6. Iterations
+## 6. Benchmarks
+
+**Decision:** real data for claims, simulated data for tests.
+
+| Data | Role | Status |
+|---|---|---|
+| `svm_runs` (real, 28 OpenML data sets) | Main example in help pages, vignettes and README | In the package, built by `data-raw/svm_runs.R` |
+| `benchmark_data` (simulated) | Tests with a known answer, and teaching the shapes | Kept. To do: recreate with a script in `data-raw/`, with the true regions stored |
+| OpenML Random Bot, all six algorithms (about 198,000 runs) | Transfer benchmark, iterations 10 and 14 | Freely downloadable, too large to ship |
+| YAHPO Gym `rbv2_*` (surrogates, over 100 instances) | Optional second benchmark with Bayesian optimisation | Iteration 14 |
+
+**First result on real data.** Fit on the top 5% of the past data sets, test on data sets not used for fitting (8 folds). Regret is the normalised gap to the best known AUC, 0 is best and 1 is the median configuration; the table shows the median over data sets after 5 random configurations. Only data sets with at least 150 runs where tuning matters (99% quantile more than 0.01 above the median) were used. `lambda` = 0.1 throughout, which leaves 17 to 18% outliers for the first two and about 40% for XGBoost.
+
+| Algorithm (parameters, data sets) | Full space | Box | Parallelotope | Ellipsoid |
+|---|---|---|---|---|
+| SVM radial (2, 26) | 0.28 | 0.15 | 0.16 | 0.16 |
+| glmnet (2, 37) | 0.094 | 0.011 | 0.011 | 0.010 |
+| XGBoost trees (5, 22) | 0.28 | 0.13 | 0.13 | 0.11 |
+
+What this says:
+
+- **Learning a region works.** It beat the full space on 85 to 100% of the unseen data sets, depending on algorithm, shape and setting.
+- **The shape matters far less than the simulated data suggest.** Box is as good as the tilted shapes for two parameters. The ellipsoid is slightly ahead for XGBoost with five. The documentation must not promise more than that.
+- **Smaller regions did better at this budget**, even though they cover fewer of the top configurations. Larger budgets may favour larger regions; iteration 10 tests this.
+
+These numbers come from a prototype with fixed settings and no confidence intervals. Iteration 10 repeats them with the package itself.
+
+## 7. Iterations
 
 Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI. Size is relative effort: S, M, L.
 
 | # | Iteration | Size | Done when |
 |---|---|---|---|
-| 0 | **Housekeeping.** Remove the misleading tag `v2.2.0` (same commit as `v0.2.2-legacy`). Create the milestone and issues. | S | The highest version tag is 0.2.x |
+| 0 | **Housekeeping.** Move the GitHub release 0.2.2 to the tag `v0.2.2-legacy`, mark it as legacy, then remove the misleading tag `v2.2.0`. Create the milestone and issues. | S | The highest version tag is 0.2.x |
 | 1 | **Scaffold and CI.** Clean package, new DESCRIPTION, `R CMD check` on Linux, macOS and Windows with R release, oldrel and devel. **Weekly scheduled run** to catch the next CVXR-style break (GitHub runs it only once the workflow is on `main`, pauses it in public repositories after 60 days without activity, and it helps only from the iteration that adds CVXR to Imports). | S | Empty package is green everywhere |
 | 2 | **Scaling layer.** `ParamSet` to `u` and back; double, integer, log scale. Clear error for unknown transformations. | M | Round trips exact to 1e-10 |
 | 3 | **TaskSubspace.** `direction`, `task_col`, `by`, top selection, task weights. | M | Minimising `1 - auc` selects the same rows as maximising `auc` |
@@ -173,11 +205,11 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 7 | **Parallelotope.** Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
-| 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Matches the table in section 5 within 3 percentage points, using the same bounds |
+| 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen; table in section 5 matched within 3 percentage points |
 | 11 | **Densities.** | M | Known Beta parameters recovered |
 | 12 | **Methods and plots.** `print`, `summary`, `coef`, `autoplot`, coverage-volume plot. | M | Same `coef` structure for all learners |
 | 13 | **Documentation.** Two short vignettes (get started; choose a region) and longer website articles. Migration table. Runnable examples. | M | No `\dontrun` left |
-| 14 | **0.9.0 release candidate.** GitHub release, API freeze, one real benchmark (e.g. YAHPO Gym), outside testers. | M | Four weeks without a breaking change |
+| 14 | **0.9.0 release candidate.** GitHub release, API freeze, the transfer benchmark from section 6 with Bayesian optimisation, outside testers. | M | Four weeks without a breaking change |
 | 15 | **1.0.0 on CRAN.** | S | Accepted |
 
 **Who does what:** subagents with models matched to the task; see `CLAUDE.md`. Opus writes the mathematical core and reviews every iteration, Sonnet writes specified code and documentation, Haiku does mechanical work.
@@ -188,14 +220,14 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 **Why 0.9.0 first:** 1.0.0 signals a stable API. The April plan chose 0.3.0 precisely to stay flexible; the release candidate gives you that phase without an extra CRAN submission.
 
-## 7. Dependencies
+## 8. Dependencies
 
 - **Depends:** R (>= 4.3.0)
 - **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1), CVXR (>= 1.9.3)
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
 - **Removed:** knitr (from Imports), generics, patchwork, scales
 
-## 8. CRAN checklist
+## 9. CRAN checklist
 
 - [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
 - [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
@@ -206,7 +238,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 - [ ] `cran-comments.md`, `NEWS.md`, `inst/CITATION`, `urlchecker::url_check()`
 - [ ] Reread the CRAN policy on submission day
 
-## 9. Decisions
+## 10. Decisions
 
 1. **Agreed:** the API breaks without wrappers.
 2. **Agreed:** Polygon stays as the middle ground, renamed `LearnerSubspaceParallelotope` and fitted in several frames.
@@ -215,6 +247,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 ## References
 
 - Perrone et al. (2019), Learning search spaces for Bayesian optimization. https://arxiv.org/abs/1909.12552
+- Kühn et al. (2018), Automatic Exploration of Machine Learning Experiments on OpenML. https://arxiv.org/abs/1806.10961
 - Li et al. (2022), Transfer Learning based Search Space Design for Hyperparameter Tuning. https://arxiv.org/abs/2206.02511
 - CVXR migration guide. https://cran.r-project.org/web/packages/CVXR/vignettes/whats_new.html
 - CRAN policy. https://cran.r-project.org/web/packages/policies.html
