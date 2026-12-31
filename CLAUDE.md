@@ -4,7 +4,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 
 ## Progress
 
-- [ ] 0 Housekeeping (tag, milestone and issues on GitHub)
+- [x] 0 Housekeeping (issue #16 is postponed until Niko is at a computer; needed before iteration 14)
 - [x] 1 Scaffold and CI
 - [x] 2 Scaling layer
 - [x] 3 TaskSubspace
@@ -118,6 +118,6 @@ Test properties, not just that code runs. The old suite checked mostly classes a
 
 ## Commits
 
-`type(scope): imperative sentence`, then `Refs #issue`. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. Author: `Nikolai German <129080480+NikoGerman@users.noreply.github.com>`. Reviewed work goes to the branch `rewrite`; never push to `main` or change tags and releases without asking.
+`type(scope): imperative sentence`, then `Refs #issue`. Issues 1 to 15 have the same number as their iteration; close them when the work is on `rewrite` and CI is green. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. Author: `Nikolai German <129080480+NikoGerman@users.noreply.github.com>`. Reviewed work goes to the branch `rewrite`; never push to `main` or change tags and releases without asking.
 
 After each iteration, add to `DEVLOG.md`: what was planned, what happened, one concrete example.

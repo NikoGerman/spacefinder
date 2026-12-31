@@ -195,7 +195,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 | # | Iteration | Size | Done when |
 |---|---|---|---|
-| 0 | **Housekeeping.** Move the GitHub release 0.2.2 to the tag `v0.2.2-legacy`, mark it as legacy, then remove the misleading tag `v2.2.0`. Create the milestone and issues. | S | The highest version tag is 0.2.x |
+| 0 | **Housekeeping.** Move the GitHub release 0.2.2 to the tag `v0.2.2-legacy`, mark it as legacy, then remove the misleading tag `v2.2.0`. Create the milestone and issues. | S | Milestone and issues exist; the highest version tag is 0.2.x (postponed, issue #16) |
 | 1 | **Scaffold and CI.** Clean package, new DESCRIPTION, `R CMD check` on Linux, macOS and Windows with R release, oldrel and devel. **Weekly scheduled run** to catch the next CVXR-style break (GitHub runs it only once the workflow is on `main`, pauses it in public repositories after 60 days without activity, and it helps only from the iteration that adds CVXR to Imports). | S | Empty package is green everywhere |
 | 2 | **Scaling layer.** `ParamSet` to `u` and back; double, integer, log scale. Clear error for unknown transformations. | M | Round trips exact to 1e-10 |
 | 3 | **TaskSubspace.** `direction`, `task_col`, `by`, top selection, task weights. | M | Minimising `1 - auc` selects the same rows as maximising `auc` |
