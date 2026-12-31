@@ -46,3 +46,54 @@
 #'   log = "x", col = grey(2 * (1 - one_run$auc)), pch = 16,
 #'   xlab = "learning_rate", ylab = "max_depth")
 "benchmark_data"
+
+#' Real tuning runs of a support vector machine on 28 data sets
+#'
+#' Randomly drawn configurations of a support vector machine with a radial
+#' kernel, each evaluated on one of 28 binary classification data sets from
+#' OpenML. These are real results, not simulated ones, so they show how much can
+#' be learned from past tuning runs in practice.
+#'
+#' @format A `data.table` (also a `data.frame`) with 5228 rows and 5 columns:
+#' \describe{
+#'   \item{task}{Character. Name of the OpenML data set. Each has between 153
+#'     and 200 rows.}
+#'   \item{cost}{Numeric. Cost of constraint violation, drawn from
+#'     \eqn{2^{-10}} to \eqn{2^{10}}, uniformly on the log scale.}
+#'   \item{gamma}{Numeric. Kernel width, drawn like `cost`.}
+#'   \item{auc}{Numeric. Area under the ROC curve. Higher is better.}
+#'   \item{run_id}{Integer. Identifier of the run on OpenML.}
+#' }
+#'
+#' @details
+#' The runs come from the OpenML Random Bot (Kühn et al., 2018), which evaluated
+#' random configurations of several algorithms. This is a random sample of at
+#' most 200 runs for every data set with at least 150 runs in the snapshot used.
+#'
+#' About 13 percent of the values of `auc` are below 0.5, which is worse than
+#' guessing. On a few data sets, such as `madelon`, no configuration does well.
+#'
+#' @source Results shared on OpenML by the authors of the bot and free to use
+#'   under the CC BY licence (<https://www.openml.org/cite>). Extracted from
+#'   <https://github.com/ja-thomas/OMLbots>, changed only by selecting rows and
+#'   columns.
+#'
+#' @references
+#' Kühn, D., Probst, P., Thomas, J. and Bischl, B. (2018). Automatic
+#' exploration of machine learning experiments on OpenML.
+#' \doi{10.48550/arXiv.1806.10961}
+#'
+#' @examples
+#' task <- as_task_subspace(
+#'   svm_runs,
+#'   target = "auc",
+#'   direction = "maximize",
+#'   param_set = paradox::ps(
+#'     cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+#'     gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+#'   ),
+#'   task_col = "task"
+#' )
+#' best <- task$top(0.05)
+#' plot(gamma ~ cost, data = best, log = "xy", pch = 16, col = grey(0, 0.4))
+"svm_runs"

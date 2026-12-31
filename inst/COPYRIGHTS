@@ -1,0 +1,8 @@
+The code and the data set 'benchmark_data' are covered by the licence in the
+DESCRIPTION file.
+
+The data set 'svm_runs' contains results of the OpenML Random Bot by Daniel
+Kuehn, Philipp Probst, Janek Thomas and Bernd Bischl, shared on OpenML
+(https://www.openml.org) and used under the Creative Commons Attribution
+licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Rows and
+columns were selected; values are unchanged.

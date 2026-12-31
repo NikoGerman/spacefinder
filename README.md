@@ -17,7 +17,8 @@ al. (2019)](https://doi.org/10.48550/arXiv.1909.12552).
 
 The package is being rewritten. The development version can prepare past
 tuning runs with `as_task_subspace()` and select their best configurations,
-and contains the example data set `benchmark_data`. It cannot learn regions
+and contains the data sets `svm_runs` (real tuning
+runs) and `benchmark_data` (simulated). It cannot learn regions
 yet. See [NEWS.md](NEWS.md) for changes.
 
 ## Old version

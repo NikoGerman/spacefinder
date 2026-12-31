@@ -55,3 +55,24 @@ test_that("good configurations lie where the documentation says", {
     expect_gt(diff(range(rmsprop$max_depth)), 6)
   }
 })
+
+test_that("svm_runs matches its documentation", {
+  expect_s3_class(svm_runs, c("data.table", "data.frame"), exact = TRUE)
+  expect_identical(dim(svm_runs), c(5228L, 5L))
+  expect_identical(names(svm_runs), c("task", "cost", "gamma", "auc", "run_id"))
+  expect_false(anyNA(svm_runs))
+  expect_identical(anyDuplicated(svm_runs$run_id), 0L)
+  runs <- table(svm_runs$task)
+  expect_length(runs, 28)
+  expect_identical(range(runs), c(153L, 200L))
+  expect_true(all(svm_runs$auc >= 0 & svm_runs$auc <= 1))
+  expect_equal(mean(svm_runs$auc < 0.5), 0.13, tolerance = 0.05)
+  expect_lt(max(svm_runs$auc[svm_runs$task == "madelon"]), 0.7)
+
+  space <- paradox::ps(
+    cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+  )
+  task <- as_task_subspace(svm_runs, "auc", "maximize", space, task_col = "task")
+  expect_length(task$task_names, 28)
+})

@@ -9,6 +9,7 @@ Description: Learns regions of promising hyperparameter values from the
     <doi:10.48550/arXiv.1909.12552>, so that tuners from 'mlr3' can restrict
     their search to these regions.
 License: Apache License (>= 2)
+Copyright: See file inst/COPYRIGHTS for the data set 'svm_runs'.
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:

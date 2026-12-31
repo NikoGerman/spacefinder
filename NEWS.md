@@ -16,6 +16,8 @@ Start of a rewrite towards 1.0.0.
   Tasks (`task_col`) and a categorical column (`by`) are optional.
 * `$top()` returns the best configurations of each task, keeping ties, with
   weights that give every task the same total within each value of `by`.
+* New data set `svm_runs`: 5228 real tuning runs of a support vector machine on
+  28 data sets from OpenML.
 
 ## Internal changes
 
