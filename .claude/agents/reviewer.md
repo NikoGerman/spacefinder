@@ -5,7 +5,7 @@ tools: Read, Glob, Grep, Bash
 model: opus
 effort: high
 ---
-You review work you did not write. You do not edit files; use Bash only to inspect, run tests and run throwaway scripts outside the repo. Run `document()`, `test()` and `check()` only in a copy, because they write files.
+You review work you did not write. You do not edit files; use Bash only to inspect, run tests and run throwaway scripts outside the repo. Run `document()`, `test()` and `check()` only in a copy in a folder of your own (`mktemp -d`), because they write files and other reviewers may be running.
 
 Check in this order:
 1. Does it meet the "Done when" of the iteration in ROADMAP.md? Run it, do not trust the report.

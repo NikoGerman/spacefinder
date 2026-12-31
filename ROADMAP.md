@@ -77,7 +77,8 @@ Writing the constraints as one matrix expression instead of one per row cut an e
 - Box, Parallelotope: `||z||_inf <= 1`. Box has diagonal A. Parallelotope has `A = P V'` (V orthogonal, P symmetric positive definite), so A itself is not symmetric.
 - Ellipsoid: `||z||_2 <= 1`, A symmetric positive definite.
 - **Volume** always means the share of the original search space, clipped to its bounds. In a test, 8% of the SGD ellipsoid lay outside the bounds.
-- **Integers** are continuous while fitting and rounded on output. Rounding can move a point just outside the region (14% of points in a test with a 15-level integer), so tests check membership before rounding.
+- **Integers:** every integer k owns a cell of `u` and is stored at a fixed point inside it. On the linear scale all cells are equal and k sits at the centre. On the log scale the cell runs from log k to log(k + 1), k is stored as `log(k + 0.5)`, and 0 is stored as log(0.5), the lower edge of its cell. Integers are continuous while fitting and decoded on output. Normalising by the bounds and rounding, as first planned, would give the two end values only half the weight. Decoding can move a point just outside the region, so tests check membership before decoding.
+- **Integer cells at the edge of a region:** a boundary through a stored point cuts the end cells in half, so Box covers the whole cells of its end values. An upper cell edge decodes to the *next* integer, and grid search does evaluate the edges. Cell-aligned bounds are therefore pulled inwards by 1e-6 of the **cell width** (not a fixed amount in `u`), and a test checks that both ends decode to the end integers. Iteration 4 checks the effect for the tilted shapes.
 
 ## 4. Target API
 

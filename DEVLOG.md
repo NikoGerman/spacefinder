@@ -18,3 +18,30 @@ has its own range. The new help page and tests follow the data.
 **Review:** an independent review found that the first version of the new help
 page still placed the good areas relative to each task's range. They are at the
 same absolute position in all tasks. The tests now check this.
+
+## Iteration 2: scaling layer (31 December 2026)
+
+**Planned:** map hyperparameters from the original scale to `u` in [0,1]^p and
+back, for doubles and integers on linear or log scale, with clear errors for
+every other kind of `ParamSet`.
+
+**What happened:** `R/scaling.R` holds five internal functions:
+`assert_scalable_space()`, `scaling_spec()`, `to_unit()`, `unit_to_internal()`
+and `unit_to_original()`. Nothing is exported yet. checkmate, data.table and
+paradox are now in Imports, and withr is in Suggests for the tests. A `ParamSet`
+with set values is rejected, because paradox would overwrite those columns.
+
+**Changed after the first version:** integers were first scaled by their bounds
+and rounded. Uniform `u` on `p_int(1, 3)` then gave 25%, 50% and 25%, while
+paradox draws one third each. Now every integer owns a cell of equal width and
+data sit at the cell centres, which gives one third each.
+
+**Example:** paradox turns `p_int(1, 100, logscale = TRUE)` into a continuous
+parameter and truncates `exp(x)`. In floating point `exp(log(k))` can fall just
+below `k`: storing `k` as `log(k)` returned the wrong integer for 455,839 of the
+first 1,000,000 integers. Storing it as `log(k + 0.5)` returned all of them.
+
+**Review:** the independent review found no error in the maths. It found that
+`integer64` columns, common in database imports, were read as zero without a
+message. They are now refused with a hint. It also found that the upper edge of
+an integer cell decodes to the next integer, which matters for region bounds.

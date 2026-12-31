@@ -5,8 +5,8 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 ## Progress
 
 - [ ] 0 Housekeeping (tag, milestone and issues on GitHub)
-- [ ] 1 Scaffold and CI
-- [ ] 2 Scaling layer
+- [x] 1 Scaffold and CI
+- [x] 2 Scaling layer
 - [ ] 3 TaskSubspace
 - [ ] 4 Region geometry
 - [ ] 5 Learner base and Box
@@ -64,12 +64,12 @@ Rules:
 - Ellipsoid: A symmetric positive definite. Semi-axes are the eigenvalues of `A^-1`, with no square root.
 - Uniform sampling: sample `z` uniformly in the canonical shape, map back, reject points outside [0,1]^p.
 - Volume: share of [0,1]^p, clipped to the bounds.
-- Integers: continuous while fitting, rounded only on output. Test membership before rounding.
+- Integers: every integer owns a cell of `u` and is stored inside it, at `(k - lower + 0.5) / (upper - lower + 1)`, or at the normalised `log(k + 0.5)` on log scale (cells unequal, not the centre). Continuous while fitting, decoded only on output. Test membership before decoding. Region bounds never lie exactly on a cell edge (ROADMAP section 3).
 
 ## paradox and mlr3 rules
 
 - Samplers inherit from `paradox::Sampler` and implement private `.sample(n)`, returning a `data.table` on the internal scale. Never apply `exp()` there; `Design$transpose()` does it.
-- `as_search_space()` returns a `ParamSet` over `z` in [-1,1]^p with `.extra_trafo` mapping to hyperparameters. In this order: map `z` to `u`, clip `u` to [0,1], map to `x`, round integers, then apply the original `ParamSet`'s transformation (so log-scale values are returned on the original scale, unlike in samplers). paradox does not check the result, so an unclipped value reaches the learner and stops the tuning. Do not use `.constraint`; random search ignores it.
+- `as_search_space()` returns a `ParamSet` over `z` in [-1,1]^p with `.extra_trafo` mapping to hyperparameters. In this order: map `z` to `u`, clip `u` to [0,1], map to `x`, decode integers, then apply the original `ParamSet`'s transformation (so log-scale values are returned on the original scale, unlike in samplers). paradox does not check the result, so an unclipped value reaches the learner and stops the tuning. Do not use `.constraint`; random search ignores it.
 - Cube to ball: `z * max(abs(z)) / sqrt(sum(z^2))`, and 0 stays 0. This does not spread points evenly, so use it for search spaces only, never for uniform sampling. Box and Parallelotope map linearly and spread evenly wherever nothing is clipped.
 - A sampler for hyperband must leave out the budget parameter.
 - `as_param_set()` returns the bounding box. Say in its documentation that it loses the shape.

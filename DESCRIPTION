@@ -11,8 +11,13 @@ Description: Learns regions of promising hyperparameter values from the
 License: Apache License (>= 2)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
+Imports:
+    checkmate,
+    data.table,
+    paradox (>= 1.0.1)
 Suggests:
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    withr
 Config/testthat/edition: 3
 Depends:
     R (>= 4.3.0)
