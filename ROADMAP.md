@@ -121,7 +121,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 ### In 1.0.0
 
 1. **Search inside any shape (`$as_search_space()`).** Tuners see a plain cube `z`, and a paradox `.extra_trafo` maps it into the region. For Box and Parallelotope the map is linear and keeps an even spread; for the ellipsoid it does not (see 2.1). *Tested:* `random_search`, `grid_search` and `mbo` (with a custom surrogate) all ran inside a rotated ellipsoid. The obvious alternative, paradox's `.constraint`, does not work here: random search ignored it and only 7% of its points were inside.
-2. **Leave-one-task-out validation (`resample_subspace()`, `tune_subspace()`).** Fit on all tasks but one, then report three things for the held-out task: **regret** (how close random search gets to the best known result with a small budget, inside the region against the full space), coverage of its top configurations, and volume. Regret is the main criterion, because on real data smaller regions with less coverage often gave better results (section 6). This answers which shape and which settings to use, and is the strongest argument for the package. Prototype on `benchmark_data`, top 10%, hard constraints, normalised with the observed range of the full data (`learning_rate` 1.71e-5 to 0.416 on the log scale, `max_depth` 3 to 15). Volumes depend on these bounds; the wider `ParamSet` in section 4 gives smaller ones:
+2. **Leave-one-task-out validation (`resample_subspace()`, `tune_subspace()`).** Fit on all tasks but one, then report three things for the held-out task: **regret** (how close random search gets to the best known result with a small budget, inside the region against the full space), coverage of its top configurations, and volume. Regret is the main criterion, because on real data smaller regions with less coverage often gave better results (section 6). This answers which shape and which settings to use, and is the strongest argument for the package. Prototype on the **old** `benchmark_data` (tag `v0.2.2-legacy`), top 10%, hard constraints, normalised with the observed range of the full data (`learning_rate` 1.71e-5 to 0.416 on the log scale, `max_depth` 3 to 15). Volumes depend on these bounds; the wider `ParamSet` in section 4 gives smaller ones:
 
    | Optimizer | Learner | Coverage | Volume |
    |---|---|---|---|
@@ -170,7 +170,7 @@ Formal `mlr3::Learner` inheritance, a formula interface (it cannot carry bounds 
 | Data | Role | Status |
 |---|---|---|
 | `svm_runs` (real, 28 OpenML data sets) | Main example in help pages, vignettes and README | In the package, built by `data-raw/svm_runs.R` |
-| `benchmark_data` (simulated) | Tests with a known answer, and teaching the shapes | Kept. To do: recreate with a script in `data-raw/`, with the true regions stored |
+| `benchmark_data` (simulated) | Tests with a known answer, and teaching the shapes | Replaced on 31 December 2026: `data-raw/benchmark_data.R`, truth in the column `good`, a few misleading runs |
 | OpenML Random Bot, all six algorithms (about 198,000 runs) | Transfer benchmark, iterations 10 and 14 | Freely downloadable, too large to ship |
 | YAHPO Gym `rbv2_*` (surrogates, over 100 instances) | Optional second benchmark with Bayesian optimisation | Iteration 14 |
 
@@ -206,7 +206,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 7 | **Parallelotope.** Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
-| 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen; table in section 5 matched within 3 percentage points |
+| 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen |
 | 11 | **Densities.** | M | Known Beta parameters recovered |
 | 12 | **Methods and plots.** `print`, `summary`, `coef`, `autoplot`, coverage-volume plot. | M | Same `coef` structure for all learners |
 | 13 | **Documentation.** Two short vignettes (get started; choose a region) and longer website articles. Migration table. Runnable examples. | M | No `\dontrun` left |

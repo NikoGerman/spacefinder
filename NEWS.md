@@ -16,13 +16,14 @@ Start of a rewrite towards 1.0.0.
   Tasks (`task_col`) and a categorical column (`by`) are optional.
 * `$top()` returns the best configurations of each task, keeping ties, with
   weights that give every task the same total within each value of `by`.
+* `benchmark_data` is new: simulated runs on ten tasks with known good areas and
+  a few misleading runs. The column `good` holds the truth.
 * New data set `svm_runs`: 5228 real tuning runs of a support vector machine on
   28 data sets from OpenML.
 
 ## Internal changes
 
 * Added `R CMD check` on GitHub Actions, including a weekly scheduled run.
-* Added tests for `benchmark_data` and corrected its documentation.
 
 # spacefinder 0.2.2
 

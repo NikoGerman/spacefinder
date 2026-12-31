@@ -1,50 +1,43 @@
-#' Synthetic hyperparameter benchmark data
+#' Simulated tuning runs with known good areas
 #'
-#' Simulated tuning results for two hyperparameters on five tasks and three
-#' optimizers, with 500 configurations for each combination of task and
-#' optimizer.
+#' Simulated results for two hyperparameters on ten tasks and three optimizers.
+#' The good areas are known, so a learned region can be compared with the truth.
+#' For real results see [svm_runs].
 #'
-#' @format A `data.table` (also a `data.frame`) with 7500 rows and 5 columns:
+#' @format A `data.table` (also a `data.frame`) with 4200 rows and 6 columns:
 #' \describe{
-#'   \item{task}{Character. Task identifier, `"task1"` to `"task5"`.}
-#'   \item{learning_rate}{Numeric. Learning rate, between about 1.7e-05 and
-#'     0.42 overall.}
-#'   \item{max_depth}{Numeric with whole values from 3 to 15. Maximum tree
-#'     depth.}
-#'   \item{optimizer}{Character. `"SGD"`, `"Adam"` or `"RMSprop"`.}
-#'   \item{auc}{Numeric. Area under the ROC curve, from 0.5 to 1. Higher is
-#'     better.}
+#'   \item{task}{Character. `"task01"` to `"task10"`.}
+#'   \item{optimizer}{Character. `"Adam"`, `"SGD"` or `"RMSprop"`.}
+#'   \item{learning_rate}{Numeric. Between 1e-5 and 1, uniform on the log scale.}
+#'   \item{max_depth}{Integer. Between 1 and 20, uniform.}
+#'   \item{auc}{Numeric. Simulated area under the ROC curve. Higher is better.}
+#'   \item{good}{Logical. Does the configuration lie in the good area of its
+#'     optimizer? Not known in practice.}
 #' }
 #'
 #' @details
-#' The data are synthetic. The column names mimic a real tuning problem, but the
-#' values do not come from training any model.
+#' Each optimizer has a good area that is the same for all tasks and covers
+#' about 16 percent of the search space:
 #'
-#' Each combination of task and optimizer has its own hyperparameter range:
-#' `learning_rate` spans roughly three orders of magnitude and `max_depth` takes
-#' 10 consecutive integers.
+#' * `"Adam"`: a box, `learning_rate` from 1e-4 to 1e-2 and `max_depth` from 5
+#'   to 12.
+#' * `"SGD"`: a narrow diagonal ellipse, where a high `learning_rate` goes with
+#'   a high `max_depth`.
+#' * `"RMSprop"`: two separate discs. No single region describes them well.
 #'
-#' The optimizers differ in where good values lie. These areas are the same for
-#' all tasks (with `learning_rate` on the log scale); only the sampled range
-#' differs:
+#' `auc` is constant inside the good area and falls outside, plus noise. Three
+#' things make the data more realistic: tasks differ in the best `auc` that can
+#' be reached (0.72 to 0.95), they have between 80 and 200 runs per optimizer,
+#' and a few runs far from the good area look as good as the best by chance.
+#' These last ones are outliers that a region should not cover.
 #'
-#' * `"SGD"`: a diagonal ridge, where high `learning_rate` goes with high
-#'   `max_depth`.
-#' * `"Adam"`: a single peak near `learning_rate` 0.003 and `max_depth` 9.
-#' * `"RMSprop"`: two separate good areas, one where both values are low and one
-#'   where both are high.
-#'
-#' @source Simulated for this package.
+#' @source Simulated for this package by `data-raw/benchmark_data.R` in the
+#'   source repository.
 #'
 #' @examples
-#' head(benchmark_data)
-#' aggregate(auc ~ optimizer, data = benchmark_data, FUN = mean)
-#'
-#' one_run <- benchmark_data[benchmark_data$task == "task1" &
-#'   benchmark_data$optimizer == "SGD", ]
-#' plot(one_run$learning_rate, one_run$max_depth,
-#'   log = "x", col = grey(2 * (1 - one_run$auc)), pch = 16,
-#'   xlab = "learning_rate", ylab = "max_depth")
+#' adam <- benchmark_data[benchmark_data$optimizer == "Adam", ]
+#' plot(max_depth ~ learning_rate, data = adam, log = "x", pch = 16,
+#'   col = ifelse(adam$good, "black", "grey80"))
 "benchmark_data"
 
 #' Real tuning runs of a support vector machine on 28 data sets

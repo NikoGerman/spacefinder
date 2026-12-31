@@ -94,3 +94,16 @@ less precise.
 **Example:** 0 on a log scale is stored exactly on the edge of its cell, so the
 inward pull puts it just outside the box. `region_contains()` therefore accepts
 points up to 1e-5 of the half-width outside.
+
+## New benchmark_data (31 December 2026)
+
+**Planned:** the script behind the old simulated data is lost, so make a new set
+that can be reproduced and has a known answer.
+
+**What happened:** `data-raw/benchmark_data.R` simulates ten tasks of different
+size and difficulty with one known good area per optimizer: a box, a diagonal
+ellipse and two discs. A few runs far away look good by chance.
+
+**Example:** the best 10 percent of the Adam runs span `max_depth` 1 to 19,
+although the good area is 5 to 12. Only seven misleading runs cause this, which is why
+learners need to discard outliers.

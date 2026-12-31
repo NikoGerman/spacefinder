@@ -304,11 +304,11 @@ test_that("benchmark_data works end to end", {
     benchmark_data, target = "auc", direction = "maximize", param_set = space(),
     task_col = "task", by = "optimizer"
   )
-  expect_identical(task$n_configs, 7500L)
+  expect_identical(task$n_configs, 4200L)
   expect_identical(task$levels, c("Adam", "RMSprop", "SGD"))
   top <- task$top(0.1)
   expect_named(top, c(names(benchmark_data), ".weight"))
-  expect_true(all(table(top$task, top$optimizer) >= 50))
+  expect_true(all(table(top$task, top$optimizer) >= 8))
   expect_equal(unname(c(tapply(top$.weight, top$optimizer, sum))), rep(1, 3))
   u <- top_unit(task)
   expect_true(all(vapply(u, function(x) all(x$u >= 0 & x$u <= 1), logical(1))))
