@@ -5,94 +5,34 @@
 
 <!-- badges: start -->
 
+[![R-CMD-check](https://github.com/NikoGerman/spacefinder/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/NikoGerman/spacefinder/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-## Overview
+spacefinder will learn regions of promising hyperparameter values from
+the results of past tuning runs, and hand them to ‘mlr3’ tuners as
+search spaces. The approach follows [Perrone et
+al. (2019)](https://doi.org/10.48550/arXiv.1909.12552).
 
-`spacefinder` identifies promising subspaces within hyperparameter
-spaces by fitting geometric regions (hyperrectangles and ellipsoids) to
-high-performing configurations from hyperparameter tuning benchmarks.
+## Status
 
-**Key features:**
+The package is being rewritten. The new API is not available yet: the
+development version currently contains only the example data set
+`benchmark_data`. See [NEWS.md](NEWS.md) for changes.
 
-- Three learner types: Box (axis-aligned), Polygon (oriented), and
-  Ellipsoid
-- Handles categorical hyperparameters by fitting separate subspaces per
-  level
-- Beta density estimation for probabilistic sampling (`augment()`)
-- Visualization tools for fitted subspaces (`autoplot()`)
-- Works with multi-task benchmark data
+## Old version
 
-## Installation
-
-Install the development version from GitHub:
+The previous implementation remains available from the tag
+`v0.2.2-legacy`:
 
 ``` r
 # install.packages("pak")
-pak::pak("NikoGerman/spacefinder")
+pak::pak("NikoGerman/spacefinder@v0.2.2-legacy")
 ```
 
-## Quick Start
-
-``` r
-library(spacefinder)
-
-# Load example data
-data(benchmark_data)
-
-# Create task
-task <- TaskSubspace$new(
-  data = benchmark_data,
-  target_measure = "auc",
-  hps = c("learning_rate", "max_depth")
-)
-
-# Fit axis-aligned hyperrectangle
-learner <- LearnerSubspaceBox$new(task)
-learner$train(q_val = 0.9)
-
-# View fitted bounds
-coef(learner)
-#>    hyperparameter         min         max
-#>            <char>       <num>       <num>
-#> 1:  learning_rate 0.001746421  0.00554191
-#> 2:      max_depth 3.000000000 15.00000000
-```
-
-``` r
-# Visualize fitted subspace
-ggplot2::autoplot(learner)
-```
-
-<img src="man/figures/README-plot-1.png" width="100%" />
-
-## Documentation
-
-Learn more about spacefinder:
-
-- `vignette("getting-started", package = "spacefinder")` - Basic
-  workflow and concepts
-- `vignette("learner-comparison", package = "spacefinder")` - Comparing
-  Box, Polygon, and Ellipsoid learners  
-- `vignette("categorical-hyperparameters", package = "spacefinder")` -
-  Working with categorical variables
-- `vignette("density-estimation", package = "spacefinder")` -
-  Probabilistic modeling with `augment()`
-
-Or browse online at <https://nikogerman.github.io/spacefinder/>
-
-## Citation
-
-If you use spacefinder in your research, please cite:
-
-    @Manual{,
-      title = {spacefinder: Subspace Learning for Hyperparameter Optimization},
-      author = {Nikolai German},
-      year = {2025},
-      note = {R package version 0.2.0},
-      url = {https://github.com/NikoGerman/spacefinder},
-    }
+**Warning:** the old version does not work properly with the rewritten CVXR
+(1.8 and later; tested with 1.9.3). Most of its functions fail there, so it
+needs an older CVXR.
 
 ## License
 
-Apache License v2.0
+Apache License (\>= 2)

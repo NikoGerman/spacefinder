@@ -1,54 +1,15 @@
-#' spacefinder: Subspace Learning for Hyperparameter Optimization
-#'
 #' @description
-#' Learn promising hyperparameter subspaces from benchmark data using
-#' geometric methods. The package provides learners for fitting axis-aligned
-#' hyperrectangles, oriented hyperrectangles, and ellipsoids to high-performing
-#' hyperparameter configurations.
+#' spacefinder learns regions of promising hyperparameter values from the
+#' results of past tuning runs, to be searched by 'mlr3' tuners.
 #'
-#' @details
-#' \strong{Main Components:}
-#' \itemize{
-#'   \item \code{\link{TaskSubspace}}: Define hyperparameter optimization tasks
-#'   \item \code{\link{LearnerSubspaceBox}}: Fit axis-aligned hyperrectangles
-#'   \item \code{\link{LearnerSubspacePolygon}}: Fit oriented hyperrectangles
-#'   \item \code{\link{LearnerSubspaceEllipsoid}}: Fit ellipsoids
-#' }
+#' The package is being rewritten. This development version contains only the
+#' example data set [benchmark_data]; the learning functions are not available
+#' yet.
 #'
-#' \strong{Key Methods:}
-#' \itemize{
-#'   \item \code{train()}: Fit subspace to top-performing configurations
-#'   \item \code{coef()}: Extract fitted subspace parameters
-#'   \item \code{augment()}: Add beta density parameters
-#'   \item \code{autoplot()}: Visualize fitted subspaces
-#'   \item \code{outliers()}: Extract outlier configurations
-#' }
+#' @references
+#' Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).
+#' Learning search spaces for Bayesian optimization: Another view of
+#' hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 #'
 #' @keywords internal
-#' @import CVXR
-#' @import data.table
-#' @importFrom stats coef
-#' @importFrom generics augment
-#' @importFrom R6 R6Class
-#' @importFrom checkmate assertFlag assertDataTable assertChoice assertCharacter assertNumeric
-#' @importFrom knitr kable
 "_PACKAGE"
-
-# Suppress R CMD check notes for non-standard evaluation
-# Used in data.table and ggplot2 NSE contexts
-utils::globalVariables(c(
-  # data.table NSE
-  ".SD",
-  ".keep",
-  "cat_hp",
-  "count",
-  "hyperparameter",
-  "min",
-  "max",
-  "q",
-  "task",
-  "w",
-  # ggplot2 NSE (used in autoplot methods)
-  "x",
-  "y"
-))

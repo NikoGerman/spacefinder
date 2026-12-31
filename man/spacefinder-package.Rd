@@ -4,40 +4,36 @@
 \name{spacefinder-package}
 \alias{spacefinder}
 \alias{spacefinder-package}
-\title{spacefinder: Subspace Learning for Hyperparameter Optimization}
+\title{spacefinder: Learn Hyperparameter Search Regions from Past Tuning Runs}
 \description{
-Learn promising hyperparameter subspaces from benchmark data using
-geometric methods. The package provides learners for fitting axis-aligned
-hyperrectangles, oriented hyperrectangles, and ellipsoids to high-performing
-hyperparameter configurations.
-}
-\details{
-\strong{Main Components:}
-\itemize{
-\item \code{\link{TaskSubspace}}: Define hyperparameter optimization tasks
-\item \code{\link{LearnerSubspaceBox}}: Fit axis-aligned hyperrectangles
-\item \code{\link{LearnerSubspacePolygon}}: Fit oriented hyperrectangles
-\item \code{\link{LearnerSubspaceEllipsoid}}: Fit ellipsoids
-}
+spacefinder learns regions of promising hyperparameter values from the
+results of past tuning runs, to be searched by 'mlr3' tuners.
 
-\strong{Key Methods:}
-\itemize{
-\item \code{train()}: Fit subspace to top-performing configurations
-\item \code{coef()}: Extract fitted subspace parameters
-\item \code{augment()}: Add beta density parameters
-\item \code{autoplot()}: Visualize fitted subspaces
-\item \code{outliers()}: Extract outlier configurations
+The package is being rewritten. This development version contains only the
+example data set \link{benchmark_data}; the learning functions are not available
+yet.
 }
+\references{
+Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).
+Learning search spaces for Bayesian optimization: Another view of
+hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://nikogerman.github.io/spacefinder/}
+  \item \url{https://github.com/NikoGerman/spacefinder}
+  \item Report bugs at \url{https://github.com/NikoGerman/spacefinder/issues}
 }
 
 }
 \author{
 \strong{Maintainer}: Nikolai German \email{niko.german@gmail.com} (\href{https://orcid.org/0009-0001-7394-8367}{ORCID})
+
+Authors:
+\itemize{
+  \item Nikolai German \email{niko.german@gmail.com} (\href{https://orcid.org/0009-0001-7394-8367}{ORCID})
+}
 
 }
 \keyword{internal}

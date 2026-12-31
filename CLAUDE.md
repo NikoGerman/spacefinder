@@ -1,0 +1,121 @@
+# CLAUDE.md: spacefinder
+
+R package that learns promising hyperparameter regions (Box, Parallelotope, Ellipsoid) from past tuning runs and hands them to mlr3 tuners. Target: 1.0.0 on CRAN. Reasons and evidence are in `ROADMAP.md`; read the relevant section before changing a design decision.
+
+## Progress
+
+- [ ] 0 Housekeeping (tag, milestone and issues on GitHub)
+- [ ] 1 Scaffold and CI
+- [ ] 2 Scaling layer
+- [ ] 3 TaskSubspace
+- [ ] 4 Region geometry
+- [ ] 5 Learner base and Box
+- [ ] 6 Ellipsoid
+- [ ] 7 Parallelotope
+- [ ] 8 mlr3 outputs
+- [ ] 9 Archive import
+- [ ] 10 Validation
+- [ ] 11 Densities
+- [ ] 12 Methods and plots
+- [ ] 13 Documentation
+- [ ] 14 0.9.0 release candidate
+- [ ] 15 1.0.0 on CRAN
+
+At the start of a session, name the active iteration. Do not start the next one until the current one meets its "Done when" in `ROADMAP.md`.
+
+## Commands
+
+```r
+devtools::load_all()
+devtools::document()
+devtools::test()
+devtools::check(args = "--as-cran")
+```
+
+## Subagents and models
+
+The main session plans, delegates, checks results and talks to Niko. Agents live in `.claude/agents/`.
+
+| Agent | Model | For |
+|---|---|---|
+| `math-coder` | opus | Geometry, solvers, densities, search-space mapping (iterations 2, 4 to 8, 11) |
+| `r-coder` | sonnet | Specified package code and CI (1, 3, 9, 10, 12, 14) |
+| `docs-writer` | sonnet | Vignettes, README, help pages (13) |
+| `chores` | haiku | Checks, logs, NEWS, spelling, renames |
+| `reviewer` | opus | Independent review, every iteration |
+
+Rules:
+
+- Each iteration: one coding agent, then `reviewer`, then fixes, then Niko confirms the commits.
+- Never let an agent review its own work.
+- Hand over the iteration number, the files in scope and the "Done when" criterion. Agents start without this conversation.
+- Two agents may not edit the same files at once. Run in parallel only for separate files, such as code and documentation.
+- Do a change of a few lines directly; an agent costs more than it saves there.
+- If `r-coder` fails twice on the same problem, pass it to `math-coder` with both attempts.
+- Do not raise a model or effort level without asking.
+
+## Maths: do not deviate
+
+- `x`: paradox internal scale (log scale stays log). `u`: `x` normalised to [0,1]^p by the task's `ParamSet` bounds. `z = A u + b`: canonical space.
+- Fit in `u`, never in raw units.
+- Box, Parallelotope: `||z||_inf <= 1`. Ellipsoid: `||z||_2 <= 1`. Never apply box logic to the ellipsoid.
+- Inverse `u = A^-1 (z - b)`, centre `-A^-1 b`.
+- Parallelotope: `A = P V'`, V orthogonal, P symmetric positive definite. Fit P on `u V` for V in original, PCA and ellipsoid axes; keep the frame with the lowest objective value (with hard constraints, the smallest unclipped volume `2^p / det(P)`). A is not symmetric, and the shape is not a rectangle in general.
+- Ellipsoid: A symmetric positive definite. Semi-axes are the eigenvalues of `A^-1`, with no square root.
+- Uniform sampling: sample `z` uniformly in the canonical shape, map back, reject points outside [0,1]^p.
+- Volume: share of [0,1]^p, clipped to the bounds.
+- Integers: continuous while fitting, rounded only on output. Test membership before rounding.
+
+## paradox and mlr3 rules
+
+- Samplers inherit from `paradox::Sampler` and implement private `.sample(n)`, returning a `data.table` on the internal scale. Never apply `exp()` there; `Design$transpose()` does it.
+- `as_search_space()` returns a `ParamSet` over `z` in [-1,1]^p with `.extra_trafo` mapping to hyperparameters. In this order: map `z` to `u`, clip `u` to [0,1], map to `x`, round integers, then apply the original `ParamSet`'s transformation (so log-scale values are returned on the original scale, unlike in samplers). paradox does not check the result, so an unclipped value reaches the learner and stops the tuning. Do not use `.constraint`; random search ignores it.
+- Cube to ball: `z * max(abs(z)) / sqrt(sum(z^2))`, and 0 stays 0. This does not spread points evenly, so use it for search spaces only, never for uniform sampling. Box and Parallelotope map linearly and spread evenly wherever nothing is clipped.
+- A sampler for hyperband must leave out the budget parameter.
+- `as_param_set()` returns the bounding box. Say in its documentation that it loses the shape.
+
+## CVXR rules (>= 1.9.3)
+
+- Write `||.||_inf` as linear constraints (`<= rhs` and `>= -rhs` per column).
+- Use `psolve()`, `value()`, `status()`. Not `solve()` or `$getValue()`.
+- Dimensions as a vector: `Variable(c(p, p), PSD = TRUE)`. A second positional argument is the name.
+- One matrix constraint, not one per row.
+- Always include the minimum width: `lambda_max(A) <= 2 / min_width` (on P for Parallelotope).
+- Try CLARABEL, then SCS. ECOS is not installed by default.
+- Never trust the status alone. After each solve, check that every point meets its constraint within tolerance, otherwise error.
+- Keep only numeric results in the model, never CVXR objects.
+- With hard constraints, Box is min and max per column, widened symmetrically to `min_width` where narrower. Do not call a solver.
+
+## Code rules
+
+- Imports: R6, checkmate, data.table, paradox, CVXR. Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
+- Use `pkg::fun()` or `@importFrom`, never `@import` (except data.table) and never `:::`.
+- Suggested packages always behind `requireNamespace()`.
+- Validate public inputs with checkmate. Errors via `stop(..., call. = FALSE)` that say how to fix the problem.
+- `data.table` for tables, native `|>`, `TRUE`/`FALSE` written out, no tidyverse.
+- Never modify the user's data by reference; `copy()` it first.
+- `man/` and `NAMESPACE` are generated. Never edit them by hand.
+- For the old implementation use `git show v0.2.2-legacy:R/<file>`. Consult it for ideas only; its maths has known errors (ROADMAP section 2).
+
+## Tests
+
+Test properties, not just that code runs. The old suite checked mostly classes and non-NULL results.
+
+- Rescaling units (e.g. seconds to milliseconds) leaves the region unchanged.
+- Minimising `1 - y` equals maximising `y`.
+- Known shapes are recovered.
+- Every training point is inside, or listed as an outlier.
+- Constant columns, a single hyperparameter, very few points, all-integer spaces.
+- Each tuner runs end to end inside a learned region.
+- Seeds via `withr::with_seed()`. Slow tests use `skip_on_cran()`, but the CRAN run must still cover every learner.
+
+## Documentation
+
+- Every export has `@param`, `@return` and a runnable example under 5 s. No `\dontrun`.
+- At most two cores in examples, tests and vignettes.
+
+## Commits
+
+`type(scope): imperative sentence`, then `Refs #issue`. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. State the message and wait for confirmation before committing.
+
+After each iteration, add to `DEVLOG.md`: what was planned, what happened, one concrete example.

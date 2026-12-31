@@ -10,3 +10,11 @@ data-raw/
 ^docs$
 ^pkgdown$
 ^\.github$
+^CLAUDE\.md$
+^ROADMAP\.md$
+^DEVLOG\.md$
+^\.claude$
+^cran-comments\.md$
+^README\.html$
+^.*\.Rcheck$
+^.*\.tar\.gz$

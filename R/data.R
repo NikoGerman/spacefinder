@@ -1,81 +1,48 @@
-#' Synthetic Hyperparameter Benchmark Data
+#' Synthetic hyperparameter benchmark data
 #'
-#' @description
-#' Simulated hyperparameter tuning results designed to demonstrate spacefinder
-#' functionality. Contains performance metrics (AUC) for various hyperparameter
-#' configurations across multiple tasks with three distinct performance patterns
-#' and task-specific hyperparameter ranges.
+#' Simulated tuning results for two hyperparameters on five tasks and three
+#' optimizers, with 500 configurations for each combination of task and
+#' optimizer.
 #'
-#' @format A \code{data.table} with 7500 rows and 5 columns:
+#' @format A `data.table` (also a `data.frame`) with 7500 rows and 5 columns:
 #' \describe{
-#'   \item{task}{Character. Task identifier (task1 through task5)}
-#'   \item{learning_rate}{Numeric. Learning rate with task-specific ranges.
-#'     Base range \eqn{[0.0001, 0.1]} scaled by exponential random factor per task}
-#'   \item{max_depth}{Integer. Maximum tree depth with task-specific ranges.
-#'     Base range \eqn{[2, 11]} shifted by random offset (1-4) per task}
-#'   \item{optimizer}{Character. Optimizer type: "SGD", "Adam", or "RMSprop"}
-#'   \item{auc}{Numeric. Area Under ROC Curve in range \eqn{[0.5, 1.0]}.
-#'     Higher is better, normalized per optimizer to span \eqn{[0.5, 1.0]}}
+#'   \item{task}{Character. Task identifier, `"task1"` to `"task5"`.}
+#'   \item{learning_rate}{Numeric. Learning rate, between about 1.7e-05 and
+#'     0.42 overall.}
+#'   \item{max_depth}{Numeric with whole values from 3 to 15. Maximum tree
+#'     depth.}
+#'   \item{optimizer}{Character. `"SGD"`, `"Adam"` or `"RMSprop"`.}
+#'   \item{auc}{Numeric. Area under the ROC curve, from 0.5 to 1. Higher is
+#'     better.}
 #' }
 #'
 #' @details
-#' The data is synthetically generated to showcase different subspace learner
-#' strengths through three distinct performance patterns, each mapped to a
-#' realistic optimizer name:
+#' The data are synthetic. The column names mimic a real tuning problem, but the
+#' values do not come from training any model.
 #'
-#' \strong{Optimizer Patterns (in normalized hyperparameter space):}
-#' \itemize{
-#'   \item \strong{Adam}: Unimodal peaked pattern with performance concentrated
-#'     at the center (0.5, 0.5) of the normalized hyperparameter space.
-#'     Performance decays exponentially with distance from this peak.
-#'   \item \strong{SGD}: Linear dependency pattern where performance follows the
-#'     diagonal (learning_rate \eqn{\approx} max_depth after normalization).
-#'     Performance is \eqn{1 - |a - b|} where \eqn{a, b \in [0,1]}.
-#'   \item \strong{RMSprop}: Bimodal pattern with two Gaussian peaks centered at
-#'     (0.2, 0.2) and (0.8, 0.8) in normalized space.
-#' }
+#' Each combination of task and optimizer has its own hyperparameter range:
+#' `learning_rate` spans roughly three orders of magnitude and `max_depth` takes
+#' 10 consecutive integers.
 #'
-#' \strong{Task-Specific Variations:}
+#' The optimizers differ in where good values lie. These areas are the same for
+#' all tasks (with `learning_rate` on the log scale); only the sampled range
+#' differs:
 #'
-#' Each of the five tasks has different optimal hyperparameter ranges:
-#' \itemize{
-#'   \item Learning rates are scaled by task-specific exponential random factors
-#'   \item Tree depths are shifted by task-specific random offsets (1-4)
-#'   \item These range differences simulate realistic scenarios where different
-#'     datasets require different hyperparameter scales while maintaining the
-#'     same underlying performance patterns
-#' }
+#' * `"SGD"`: a diagonal ridge, where high `learning_rate` goes with high
+#'   `max_depth`.
+#' * `"Adam"`: a single peak near `learning_rate` 0.003 and `max_depth` 9.
+#' * `"RMSprop"`: two separate good areas, one where both values are low and one
+#'   where both are high.
 #'
-#' Performance values are normalized per optimizer to ensure all patterns span
-#' \eqn{[0.5, 1.0]}, with added Gaussian noise (\eqn{\sigma = 0.02}) to simulate
-#' realistic evaluation variability.
-#'
-#' @source Synthetically generated for package examples and vignettes
+#' @source Simulated for this package.
 #'
 #' @examples
-#' data(benchmark_data)
 #' head(benchmark_data)
+#' aggregate(auc ~ optimizer, data = benchmark_data, FUN = mean)
 #'
-#' # Summary statistics by optimizer
-#' benchmark_data[, .(
-#'   n = .N,
-#'   mean_auc = mean(auc),
-#'   max_auc = max(auc)
-#' ), by = optimizer]
-#'
-#'
-#' # Visualize patterns for a specific task
-#' \dontrun{
-#' library(ggplot2)
-#' ggplot(benchmark_data[task == "task1"],
-#'        aes(log10(learning_rate), max_depth, color = auc)) +
-#'   geom_point(alpha = 0.6) +
-#'   scale_color_viridis_c(limits = c(0.5, 1)) +
-#'   facet_wrap(~optimizer) +
-#'   theme_minimal() +
-#'   labs(
-#'     title = "Performance Patterns by Optimizer (Task 1)",
-#'     subtitle = "Adam: peaked | SGD: linear | RMSprop: bimodal"
-#'   )
-#' }
+#' one_run <- benchmark_data[benchmark_data$task == "task1" &
+#'   benchmark_data$optimizer == "SGD", ]
+#' plot(one_run$learning_rate, one_run$max_depth,
+#'   log = "x", col = grey(2 * (1 - one_run$auc)), pch = 16,
+#'   xlab = "learning_rate", ylab = "max_depth")
 "benchmark_data"

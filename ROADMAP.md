@@ -1,0 +1,219 @@
+# spacefinder 1.0.0 roadmap
+
+Replaces the 11-iteration plan from April 2026 (target 0.3.0). Written 31 December 2026 against commit `8bb578e` (`main` and `rewrite` are identical).
+
+**Goal:** a first CRAN release at 1.0.0 that learns promising regions from past tuning runs and hands them to any mlr3 tuner, with evidence of how well each region transfers to a new task.
+
+## 1. Where things stand
+
+Tested with R 4.5.3, CVXR 1.9.3, paradox 1.0.1, bbotk 1.10.0 and mlr3tuning 1.6.1.
+
+- **The package is broken on current CVXR.** 11 of 16 test files error. Polygon and Ellipsoid do not train at all, and Box trains only with `lambda = NULL`. Causes: `CVXR::solve` is no longer exported, the second positional argument of `Variable()` is now the name, and ECOS is only an optional solver.
+- **Nothing flagged it.** 20 of 23 Rd files use `\dontrun`, and the only GitHub workflow builds the website. With tests skipped, `R CMD check` still reports OK.
+- **`main` maximises only.** Trained on an error measure, it keeps the worst configurations: mean AUC 0.51 among the "top" ones, against 0.71 overall.
+
+## 2. Design decisions, checked
+
+| April decision | Verdict | Why |
+|---|---|---|
+| Integrate through paradox, not `mlr3::Learner` | **Keep** | The output is a search space, not a prediction. |
+| `$as_sampler()` is the main integration point | **Change** | Only the hyperband and successive-halving tuners take a sampler. `random_search`, `mbo` and `grid_search` do not. `$as_search_space()` becomes the main output. |
+| Samplers apply `exp()` to log-scale parameters | **Wrong** | paradox samplers return values on the internal (log) scale and `Design$transpose()` applies the transformation. Doing both would transform twice. |
+| Samplers implement `$sample(n)` | **Change** | Implement private `.sample(n)` returning a `data.table`. The inherited `$sample()` wraps it in a `Design`. |
+| Box and Polygon map to [0,1]^p, Ellipsoid to the unit ball | **Change** | The code uses [0,1] for Box but [-1,1] for Polygon. All box shapes will use [-1,1]^p. |
+| `y = Ax + b` with x in the unit space | **Wrong way round** | In the code, x is the hyperparameter and y the unit space. Fixed in section 3. |
+| Polygon as the middle ground between Box and Ellipsoid | **Keep, improve, rename** | It captures correlation and maps exactly to the cube. It is not a rectangle, though, and its fit depends on orientation. See 2.1. |
+| Later: allow any invertible A for Polygon | **Done differently** | Optimising over all invertible A is not convex. A positive definite fit in several rotated frames reaches many of them with convex solves only; it is not a guaranteed global optimum. |
+| Rejection sampling from the polygon's bounding box | **Change** | Sample the unit shape and map it back, which is exactly uniform. Rejection is needed only where a region leaves the original bounds. |
+| `ParamSet` in the task constructor | **Keep** | It supplies types, bounds and log scale for normalisation. |
+| Task goes into `$train()`, settings into `param_set` | **Keep** | |
+| `augment()` replaced by a density setting | **Keep, extend** | An ellipsoid gets a radial density instead of an error. See feature 5. |
+| Normalise before fitting | **Keep, now mandatory** | See 2.2. |
+| Solver order CLARABEL, SCS, ECOS | **Change** | CLARABEL, then SCS, then our own containment check. ECOS is dropped. See 2.3. |
+| Backward-compatible wrappers | **Drop** | The package was never on CRAN, so 1.0.0 is the cheapest moment to break the API. Ship a migration table instead. |
+| `legacy/` folder in the repo | **Drop** | The tag `v0.2.2-legacy` already exists. |
+| `rhub::check_for_cran()` | **Replace** | Defunct. Use `rhub::rhub_setup()` and `rhub::rhub_check()`. |
+| R >= 4.1 | **Change** | CVXR 1.9.3 needs R >= 4.3. |
+
+### 2.1 Polygon becomes Parallelotope
+
+**What it does well.** Polygon captures correlation like the ellipsoid, and `u = A^-1 (z - b)` maps the cube onto it exactly. The map is linear, so points spread evenly in the cube stay even in the region, with no rejection for the shape. That also holds for random and grid search in `z`. The ellipsoid can be sampled directly from the ball too, but mapping a *cube* onto it distorts: with 5 hyperparameters, directions within about 27° of a given axis get 0.4% of the points instead of 1.6%.
+
+One limit applies to every tilted shape: parts can stick out of the original bounds (8% for Polygon on SGD), and those points must be rejected when sampling and clipped in a search space. The spread is even only where nothing is clipped.
+
+**What to fix.** With A restricted to symmetric positive definite, the result depends on how the data are rotated, and the shape is a sheared parallelogram rather than a rectangle.
+
+**The fix.** Solve the same convex problem in three rotated frames V (original axes, PCA axes, ellipsoid axes), so that `A = P V'` with P positive definite, and keep the smallest. This family contains Box, Polygon fitted on normalised data, and any box aligned with one of the three frames. With hard constraints its unclipped volume is therefore never larger than theirs, up to solver tolerance. It is **not** guaranteed to beat the best possible rotated box: against the true minimum-area rectangle on small random samples it was sometimes smaller and sometimes larger (ratio 0.85 to 1.30). With `lambda`, compare objective values, not volumes. "Rotated box" in the table is the best box in the three frames:
+
+| Data | Box | Rotated box | Polygon today | Parallelotope |
+|---|---|---|---|---|
+| Rectangle, 0° | 0.59 | 0.59 | 0.59 | 0.59 |
+| Rectangle, 30° | 2.08 | 0.59 | 0.94 | 0.59 |
+| Rectangle, 45° | 2.34 | 0.59 | 1.00 | 0.59 |
+| Sheared band | 3.57 | 0.65 | 0.97 | 0.62 |
+| Rotated box in 5 dimensions | 1.27 | 0.17 | 0.25 | 0.15 |
+
+**Decision:** `LearnerSubspaceParallelotope` replaces `LearnerSubspacePolygon`. A separate rotated-box learner is not needed.
+
+**Before the JSS paper:** check whether the thesis or slides call the Polygon a rotated rectangle.
+
+The Ellipsoid documentation has a related error: the semi-axes are the eigenvalues of `A^-1`, not their square roots. For an ellipse with axes 3 and 1, the documented formula gives 1.73 and 1.
+
+### 2.2 Without normalisation, `lambda` depends on units
+
+With `lambda = 0.1` on raw Adam data, Box keeps 100% of the `learning_rate` range and 40% of `max_depth`. On normalised data it keeps 59% and 50%. Perrone et al. (2019) scale the slack by the initial bounds; the current code hard-codes that factor to 1 although the data are not normalised. In `u` every range is 1, so the factor is dropped.
+
+### 2.3 Solver status cannot be trusted alone
+
+If one hyperparameter is constant among the top configurations, the minimum-volume ellipsoid has no solution. CLARABEL fails. SCS reports "optimal" with a semi-axis of 0.23 where 0.30 is needed, so the outer points lie outside. A minimum width (`lambda_max(A) <= 2 / min_width`) fixes both solvers.
+
+Writing the constraints as one matrix expression instead of one per row cut an ellipsoid fit with 250 points from 2.4 s to 0.07 s.
+
+## 3. Conventions for 1.0
+
+- `x`: hyperparameters on paradox's internal scale (log scale stays log).
+- `u`: `x` normalised to [0,1]^p with the task's `ParamSet` bounds. **All fitting happens here.**
+- `z = A u + b`: canonical space. The inverse is `u = A^-1 (z - b)` and the centre is `-A^-1 b`.
+- Box, Parallelotope: `||z||_inf <= 1`. Box has diagonal A. Parallelotope has `A = P V'` (V orthogonal, P symmetric positive definite), so A itself is not symmetric.
+- Ellipsoid: `||z||_2 <= 1`, A symmetric positive definite.
+- **Volume** always means the share of the original search space, clipped to its bounds. In a test, 8% of the SGD ellipsoid lay outside the bounds.
+- **Integers** are continuous while fitting and rounded on output. Rounding can move a point just outside the region (14% of points in a test with a 15-level integer), so tests check membership before rounding.
+
+## 4. Target API
+
+```r
+task <- as_task_subspace(
+  benchmark_data,
+  target    = "auc",
+  direction = "maximize",              # or "minimize"; no silent default
+  param_set = ps(
+    learning_rate = p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth     = p_int(1, 20)
+  ),
+  task_col = "task",                   # optional
+  by       = "optimizer"               # optional categorical, one region per level
+)
+
+learner <- LearnerSubspaceEllipsoid$new(top_frac = 0.1, max_outlier_frac = 0.05)
+learner$train(task)
+
+learner$as_search_space()   # ParamSet: any tuner searches inside the region
+learner$as_param_set()      # ParamSet: plain bounds (bounding box)
+learner$as_sampler()        # paradox Sampler, for hyperband and designs
+learner$as_design(20)       # warm start
+learner$predict(task)       # inside (logical), margin (numeric)
+
+resample_subspace(task, learner)        # leave-one-task-out coverage and volume
+tune_subspace(task, learners, grid)     # choose shape and settings from it
+```
+
+| Setting | Replaces | Meaning |
+|---|---|---|
+| `top_frac` | `q_val` | Share kept per task. 0.1 equals the old `q_val = 0.9`. |
+| `max_outlier_frac` | | Picks `lambda` from a fixed grid: the largest value whose outlier share stays under this limit. |
+| `lambda` | `lambda` | Expert override; cannot be combined with `max_outlier_frac`. |
+| `min_width` | | Smallest width per direction, default 0.01 of the range. |
+| `density` | `augment()` | `"uniform"` or `"beta"`. |
+
+## 5. New features
+
+### In 1.0.0
+
+1. **Search inside any shape (`$as_search_space()`).** Tuners see a plain cube `z`, and a paradox `.extra_trafo` maps it into the region. For Box and Parallelotope the map is linear and keeps an even spread; for the ellipsoid it does not (see 2.1). *Tested:* `random_search`, `grid_search` and `mbo` (with a custom surrogate) all ran inside a rotated ellipsoid. The obvious alternative, paradox's `.constraint`, does not work here: random search ignored it and only 7% of its points were inside.
+2. **Leave-one-task-out validation (`resample_subspace()`, `tune_subspace()`).** Fit on all tasks but one, then report how many of the held-out task's top configurations the region covers, and its volume. This answers which shape and which settings to use, and is the strongest argument for the package. Prototype on `benchmark_data`, top 10%, hard constraints, normalised with the observed range of the full data (`learning_rate` 1.71e-5 to 0.416 on the log scale, `max_depth` 3 to 15). Volumes depend on these bounds; the wider `ParamSet` in section 4 gives smaller ones:
+
+   | Optimizer | Learner | Coverage | Volume |
+   |---|---|---|---|
+   | SGD (diagonal) | Box | 95% | 62% |
+   | SGD | Polygon today | 97% | 19% |
+   | SGD | Parallelotope | 93% | 17% |
+   | SGD | Ellipsoid | 96% | 17% |
+   | Adam (one peak) | Box | 99% | 8% |
+   | Adam | Polygon today | 99% | 8% |
+   | Adam | Parallelotope | 99% | 8% |
+   | Adam | Ellipsoid | 97% | 8% |
+   | RMSprop (two peaks) | Box | 98% | 49% |
+   | RMSprop | Polygon today | 98% | 35% |
+   | RMSprop | Parallelotope | 96% | 25% |
+   | RMSprop | Ellipsoid | 98% | 29% |
+
+   A tighter fit is not automatically better: Parallelotope is smaller than today's Polygon but covers slightly less of the held-out task. That trade-off is what this feature makes visible.
+
+   The data are synthetic and two-dimensional, so this shows that the metric separates the learners, not how large the gain is in practice.
+3. **Direct import from mlr3 (`as_task_subspace()` for tuning archives).** Accepts one archive or a named list, and reads direction and search space from them. Users no longer have to build the table by hand.
+4. **Minimisation and equal task weights.** `direction` is required. Slack is weighted so that a task with 5,000 runs does not outvote one with 50.
+5. **Densities for every shape.** Box shapes get a Beta per axis. For the ellipsoid, `r^p` is uniform when points are uniform in the ball, so a Beta on `r^p` with a uniform direction extends the same idea. Fitted on top configurations with rank-based weights. The current code uses all configurations in the region, weighted by the raw measure, which fails for negative or minimised measures.
+6. **Warm starts (`$as_design(n)`).** The `design_points` tuner evaluated sampler output directly in a test.
+
+### After 1.0
+
+- **Unions of regions** for several separate peaks (RMSprop above). Most useful next step.
+- **Task similarity:** weight past tasks by resemblance to the new one, in the direction of Li et al. (2022).
+- More than one categorical hyperparameter, and conditional parameters.
+- A tuner that widens the region if the best points sit on its edge.
+
+### Left out on purpose
+
+Formal `mlr3::Learner` inheritance, a formula interface (it cannot carry bounds or scales), and multi-objective tuning.
+
+## 6. Iterations
+
+Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI. Size is relative effort: S, M, L.
+
+| # | Iteration | Size | Done when |
+|---|---|---|---|
+| 0 | **Housekeeping.** Remove the misleading tag `v2.2.0` (same commit as `v0.2.2-legacy`). Create the milestone and issues. | S | The highest version tag is 0.2.x |
+| 1 | **Scaffold and CI.** Clean package, new DESCRIPTION, `R CMD check` on Linux, macOS and Windows with R release, oldrel and devel. **Weekly scheduled run** to catch the next CVXR-style break (GitHub runs it only once the workflow is on `main`, pauses it in public repositories after 60 days without activity, and it helps only from the iteration that adds CVXR to Imports). | S | Empty package is green everywhere |
+| 2 | **Scaling layer.** `ParamSet` to `u` and back; double, integer, log scale. Clear error for unknown transformations. | M | Round trips exact to 1e-10 |
+| 3 | **TaskSubspace.** `direction`, `task_col`, `by`, top selection, task weights. | M | Minimising `1 - auc` selects the same rows as maximising `auc` |
+| 4 | **Region geometry.** Internal box, parallelotope and ellipsoid: contains, margin, volume, sample, bounds, cube mapping. No CVXR. | L | Known shapes recovered; samples uniform and inside |
+| 5 | **Learner base and Box.** Settings, solver wrapper, containment check, outlier-based `lambda`. Hard constraints need no solver. | L | Result unchanged when units are rescaled |
+| 6 | **Ellipsoid.** Vectorised constraints and `min_width`. | M | Axes 3 and 1 recovered; constant column works |
+| 7 | **Parallelotope.** Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
+| 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
+| 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
+| 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Matches the table in section 5 within 3 percentage points, using the same bounds |
+| 11 | **Densities.** | M | Known Beta parameters recovered |
+| 12 | **Methods and plots.** `print`, `summary`, `coef`, `autoplot`, coverage-volume plot. | M | Same `coef` structure for all learners |
+| 13 | **Documentation.** Two short vignettes (get started; choose a region) and longer website articles. Migration table. Runnable examples. | M | No `\dontrun` left |
+| 14 | **0.9.0 release candidate.** GitHub release, API freeze, one real benchmark (e.g. YAHPO Gym), outside testers. | M | Four weeks without a breaking change |
+| 15 | **1.0.0 on CRAN.** | S | Accepted |
+
+**Who does what:** subagents with models matched to the task; see `CLAUDE.md`. Opus writes the mathematical core and reviews every iteration, Sonnet writes specified code and documentation, Haiku does mechanical work.
+
+**Critical path:** 1 to 8. Iterations 2 and 4 carry the maths, so take the most care there.
+
+**If time runs short:** move 11 to 1.1 first, then `tune_subspace()`. Keep `resample_subspace()`.
+
+**Why 0.9.0 first:** 1.0.0 signals a stable API. The April plan chose 0.3.0 precisely to stay flexible; the release candidate gives you that phase without an extra CRAN submission.
+
+## 7. Dependencies
+
+- **Depends:** R (>= 4.3.0)
+- **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1), CVXR (>= 1.9.3)
+- **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
+- **Removed:** knitr (from Imports), generics, patchwork, scales
+
+## 8. CRAN checklist
+
+- [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
+- [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
+- [ ] Every example under 5 s, no more than two cores, no `\dontrun`
+- [ ] Suggested packages guarded with `requireNamespace()` in examples, tests and vignettes
+- [ ] `\value` in every exported Rd file
+- [ ] DESCRIPTION: Title in title case, method reference `Perrone et al. (2019) <doi:10.48550/arXiv.1909.12552>`, `URL` and `BugReports`
+- [ ] `cran-comments.md`, `NEWS.md`, `inst/CITATION`, `urlchecker::url_check()`
+- [ ] Reread the CRAN policy on submission day
+
+## 9. Decisions
+
+1. **Agreed:** the API breaks without wrappers.
+2. **Agreed:** Polygon stays as the middle ground, renamed `LearnerSubspaceParallelotope` and fitted in several frames.
+3. **Forced by CVXR:** R >= 4.3.
+
+## References
+
+- Perrone et al. (2019), Learning search spaces for Bayesian optimization. https://arxiv.org/abs/1909.12552
+- Li et al. (2022), Transfer Learning based Search Space Design for Hyperparameter Tuning. https://arxiv.org/abs/2206.02511
+- CVXR migration guide. https://cran.r-project.org/web/packages/CVXR/vignettes/whats_new.html
+- CRAN policy. https://cran.r-project.org/web/packages/policies.html
