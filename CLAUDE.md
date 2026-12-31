@@ -7,7 +7,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [ ] 0 Housekeeping (tag, milestone and issues on GitHub)
 - [x] 1 Scaffold and CI
 - [x] 2 Scaling layer
-- [ ] 3 TaskSubspace
+- [x] 3 TaskSubspace
 - [ ] 4 Region geometry
 - [ ] 5 Learner base and Box
 - [ ] 6 Ellipsoid
@@ -93,6 +93,7 @@ Rules:
 - Suggested packages always behind `requireNamespace()`.
 - Validate public inputs with checkmate. Errors via `stop(..., call. = FALSE)` that say how to fix the problem.
 - `data.table` for tables, native `|>`, `TRUE`/`FALSE` written out, no tidyverse.
+- In `dt[i, ]`, `i` must be a bare local variable or built outside the brackets; expressions like `x$rows` clash with column names.
 - Never modify the user's data by reference; `copy()` it first.
 - `man/` and `NAMESPACE` are generated. Never edit them by hand.
 - For the old implementation use `git show v0.2.2-legacy:R/<file>`. Consult it for ideas only; its maths has known errors (ROADMAP section 2).

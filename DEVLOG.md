@@ -45,3 +45,22 @@ first 1,000,000 integers. Storing it as `log(k + 0.5)` returned all of them.
 `integer64` columns, common in database imports, were read as zero without a
 message. They are now refused with a hint. It also found that the upper edge of
 an integer cell decodes to the next integer, which matters for region bounds.
+
+## Iteration 3: TaskSubspace (31 December 2026)
+
+**Planned:** a task class with a required `direction`, optional `task_col` and
+`by`, top selection per group and equal task weights.
+
+**What happened:** added the exported `TaskSubspace` class and the
+`as_task_subspace()` generic, with R6 in Imports. The object is read-only and
+returns copies of its data. Weights sum to 1 within each `by` level. The
+internal `top_unit()` hands the selected points in `u` to the learners to come.
+
+**Example:** `0.07 * 100` is `7.000000000000001` in floating point, so a plain
+`ceiling()` keeps 8 of 100 rows instead of 7. The product is shrunk by a
+relative 1e-12 first.
+
+**Review:** the selection matched an independent base R version in 1500 random
+cases. The review found that a data column named `selected` broke `$top()`,
+because data.table looks up names among the columns first, and that scores equal
+up to floating point error were not treated as ties. Both are fixed and tested.

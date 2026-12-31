@@ -14,7 +14,8 @@ Roxygen: list(markdown = TRUE)
 Imports:
     checkmate,
     data.table,
-    paradox (>= 1.0.1)
+    paradox (>= 1.0.1),
+    R6
 Suggests:
     testthat (>= 3.0.0),
     withr

@@ -15,9 +15,10 @@ al. (2019)](https://doi.org/10.48550/arXiv.1909.12552).
 
 ## Status
 
-The package is being rewritten. The new API is not available yet: the
-development version currently contains only the example data set
-`benchmark_data`. See [NEWS.md](NEWS.md) for changes.
+The package is being rewritten. The development version can prepare past
+tuning runs with `as_task_subspace()` and select their best configurations,
+and contains the example data set `benchmark_data`. It cannot learn regions
+yet. See [NEWS.md](NEWS.md) for changes.
 
 ## Old version
 
