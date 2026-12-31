@@ -100,8 +100,12 @@ prepare the data.
     \item \href{#method-LearnerSubspaceEllipsoid-clone}{\code{LearnerSubspaceEllipsoid$clone()}}
   }
 }
-\if{html}{\out{<details open><summary>Inherited methods</summary>
+\if{html}{\out{<details><summary>Inherited methods</summary>
 <ul>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_design"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_design'><code>LearnerSubspace$as_design()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_param_set"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_param_set'><code>LearnerSubspace$as_param_set()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_sampler"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_sampler'><code>LearnerSubspace$as_sampler()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_search_space"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_search_space'><code>LearnerSubspace$as_search_space()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="predict"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-predict'><code>LearnerSubspace$predict()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="print"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-print'><code>LearnerSubspace$print()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="train"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-train'><code>LearnerSubspace$train()</code></a></span></li>

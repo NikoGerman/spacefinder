@@ -18,6 +18,11 @@ Imports:
     paradox (>= 1.0.1),
     R6
 Suggests:
+    bbotk,
+    mlr3,
+    mlr3hyperband,
+    mlr3tuning,
+    rpart,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3

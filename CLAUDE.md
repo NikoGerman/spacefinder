@@ -12,7 +12,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 5 Learner base and Box
 - [x] 6 Ellipsoid
 - [ ] 7 Parallelotope
-- [ ] 8 mlr3 outputs
+- [x] 8 mlr3 outputs
 - [ ] 9 Archive import
 - [ ] 10 Validation
 - [ ] 11 Densities
@@ -69,9 +69,10 @@ Rules:
 ## paradox and mlr3 rules
 
 - Samplers inherit from `paradox::Sampler` and implement private `.sample(n)`, returning a `data.table` on the internal scale. Never apply `exp()` there; `Design$transpose()` does it.
-- `as_search_space()` returns a `ParamSet` over `z` in [-1,1]^p with `.extra_trafo` mapping to hyperparameters. In this order: map `z` to `u`, clip `u` to [0,1], map to `x`, decode integers, then apply the original `ParamSet`'s transformation (so log-scale values are returned on the original scale, unlike in samplers). paradox does not check the result, so an unclipped value reaches the learner and stops the tuning. Do not use `.constraint`; random search ignores it.
+- `as_search_space()` returns a `ParamSet` over `z` in [-1,1]^p with `.extra_trafo` mapping to hyperparameters. A single box is the exception: it returns a plain `ParamSet` with narrower bounds. In this order: map `z` to `u`, clip `u` to [0,1], if that leaves the region move towards the centre until it is inside, map to `x`, decode integers, then apply the original `ParamSet`'s transformation (so log-scale values are returned on the original scale, unlike in samplers). paradox does not check the result, so an unclipped value reaches the learner and stops the tuning. Do not use `.constraint`; random search ignores it.
 - Cube to ball: `z * max(abs(z)) / sqrt(sum(z^2))`, and 0 stays 0. This does not spread points evenly, so use it for search spaces only, never for uniform sampling. Box and Parallelotope map linearly and spread evenly wherever nothing is clipped.
 - A sampler for hyperband must leave out the budget parameter.
+- `paradox::ps_union()` (1.0.1) adds a prefix twice if a space has an `.extra_trafo`. Users should train with prefixed names instead.
 - `as_param_set()` returns the bounding box. Say in its documentation that it loses the shape.
 
 ## Solvers

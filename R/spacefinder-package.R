@@ -2,12 +2,15 @@
 #' spacefinder learns regions of promising hyperparameter values from the
 #' results of past tuning runs, to be searched by 'mlr3' tuners.
 #'
-#' The package is being rewritten. This development version can prepare past
-#' tuning runs with [as_task_subspace()] and learn a region from them, either a
-#' range for each hyperparameter with [LearnerSubspaceBox] or an ellipsoid with
-#' [LearnerSubspaceEllipsoid]. Handing the result to 'mlr3' tuners
-#' is not possible yet. The data sets [svm_runs] (real) and [benchmark_data]
-#' (simulated) are included for examples.
+#' Three steps lead from past tuning runs to a better search:
+#'
+#' 1. [as_task_subspace()] describes the past runs.
+#' 2. [LearnerSubspaceBox] or [LearnerSubspaceEllipsoid] learns the region.
+#' 3. `$as_search_space()` hands it to a tuner; see [LearnerSubspace] for this and
+#'    other ways to use a region.
+#'
+#' The data sets [svm_runs] (real) and [benchmark_data] (simulated) are included
+#' for examples.
 #'
 #' @references
 #' Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).

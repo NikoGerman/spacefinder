@@ -216,3 +216,43 @@ than the assignments do.
 |---|---|---|---|---|
 | Box | 0.26 | 0.16 | 0.10 | 0.08 |
 | Ellipsoid | 0.27 | 0.16 | 0.10 | 0.09 |
+
+## Iteration 8: mlr3 outputs
+
+**Planned:** `$as_search_space()`, `$as_param_set()`, `$as_sampler()` and
+`$as_design()`, including `by`, so that random search, grid search, MBO and
+hyperband run inside a region.
+
+**What happened:** all four methods exist for every shape, and all four tuners ran.
+A single box gives a plain `ParamSet` with narrower bounds, so archives stay
+readable. Everything else is a cube of `z1`, `z2` and so on with an
+`.extra_trafo`. This function uses base R only and carries its numbers with it, so
+it works in parallel workers and from saved files even without spacefinder. It
+takes about 0.1 ms per configuration, less than paradox's own overhead. MBO was
+tested by hand with a small surrogate (bagged trees), because the usual ones need
+packages that were not available.
+
+**Example:** past runs of a decision tree, learned with a box and an ellipsoid, then
+hyperband on `sonar` with `xval` in the role of a budget (it does not change the
+result, this only tests the mechanics): 35 evaluations with budgets 1, 2, 4 and 8,
+all inside the region, both with `$as_sampler()` and with the budget added to the
+search space by `c()`.
+
+**Points outside the bounds:** the plan was to clip `u` to [0, 1]. If a tilted
+region sticks out of the search space, the clipped point can lie outside the
+region. This did not happen for `svm_runs` and `benchmark_data`, but in 57% of 143
+random fits near the bounds (0.1% of the points in the median, 15% at worst). Such
+points now move from the clipped position towards an inner point until they are in
+the region. The inner point is the centre. The review showed that the centre of a
+parallelotope can lie outside the bounds with three or more parameters, so then it
+is the mean of points that are in both.
+
+**Review:** no critical finding. All tuners ran. The review corrected the help: with
+a tilted region, rounding integers often gives configurations that `$predict()`
+calls outside (up to a third of them if an integer has only five values).
+
+**Found on the way:** paradox 1.0.1 adds a prefix twice if a search space has an
+`.extra_trafo` (`ps_union(list(m = s))` returns `m.m.a`), so prefixes for
+pipelines must be in the names from the start. And the archive of mlr3tuning shows
+the real values only with `unnest = "x_domain"`; a first test missed this,
+because `all(NULL >= 1)` is `TRUE`.

@@ -51,6 +51,35 @@
 #'
 #' # is a new configuration in the box?
 #' learner$predict(data.frame(cost = c(10, 0.001), gamma = c(0.1, 100)))
+#'
+#' # a search space for any tuner, with the narrower limits
+#' learner$as_search_space()
+#'
+#' # from tuning to learning to tuning again: a decision tree
+#' if (requireNamespace("mlr3tuning", quietly = TRUE) && requireNamespace("rpart", quietly = TRUE)) {
+#'   space <- paradox::ps(
+#'     cp = paradox::p_dbl(1e-4, 0.1, logscale = TRUE),
+#'     minsplit = paradox::p_int(2, 64, logscale = TRUE)
+#'   )
+#'   tune_tree <- function(name, search_space, n_evals) {
+#'     instance <- mlr3tuning::ti(
+#'       mlr3::tsk(name), mlr3::lrn("classif.rpart"), mlr3::rsmp("holdout"),
+#'       measures = mlr3::msr("classif.acc"), search_space = search_space,
+#'       terminator = mlr3tuning::trm("evals", n_evals = n_evals)
+#'     )
+#'     tuner <- mlr3tuning::tnr("random_search", batch_size = n_evals)
+#'     # hides the log
+#'     invisible(capture.output(tuner$optimize(instance)))
+#'     archive <- data.table::as.data.table(instance$archive, unnest = "x_domain")
+#'     data.frame(task = name, cp = archive$x_domain_cp,
+#'       minsplit = archive$x_domain_minsplit, acc = archive$classif.acc)
+#'   }
+#'   past <- rbind(tune_tree("breast_cancer", space, 15), tune_tree("german_credit", space, 15))
+#'   past_task <- as_task_subspace(past, target = "acc", direction = "maximize",
+#'     param_set = space, task_col = "task")
+#'   tree <- LearnerSubspaceBox$new(top_frac = 0.2)$train(past_task)
+#'   tune_tree("sonar", tree$as_search_space(), 5)
+#' }
 LearnerSubspaceBox <- R6::R6Class("LearnerSubspaceBox",
   inherit = LearnerSubspace,
   public = list(

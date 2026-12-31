@@ -40,6 +40,58 @@
 #' If the task has a `by` column, a separate region is learned for each of its
 #' values, and the outlier limit applies to each region.
 #'
+#' # Tuning inside the region
+#'
+#' | Method | Use it for |
+#' |---|---|
+#' | `$as_search_space()` | any tuner, as its `search_space` |
+#' | `$as_sampler()` | hyperband, as its `sampler` |
+#' | `$as_design(n)` | trying a few configurations first, with the tuner `design_points` |
+#' | `$as_param_set()` | plain limits, for a report or another tool |
+#'
+#' **Names in the archive.** For a box, `$as_search_space()` has the original
+#' hyperparameters with narrower limits. Other shapes cannot be written as limits.
+#' Their search space has the parameters `z1`, `z2` and so on, all from -1 to 1,
+#' which are translated into hyperparameters before each evaluation. A `z` value
+#' does not belong to a single hyperparameter. A tuning archive shows the `z`
+#' values and keeps the real ones in its column `x_domain`:
+#' `as.data.table(instance$archive, unnest = "x_domain")` lists them as
+#' `x_domain_cost` and so on, and `instance$result_x_domain` gives those of the
+#' best result.
+#'
+#' **With a `by` column**, `$as_search_space()` contains this column as a
+#' parameter and always uses `z` values, also for a box, because the limits
+#' depend on the value. With `level`, the column is left out, so set its value in
+#' the model yourself.
+#'
+#' **Even spread.** Random `z` values are spread evenly over a box. For an
+#' ellipsoid they are denser in some directions. Where a region reaches beyond
+#' the limits of the search space, `$as_search_space()` moves values to the
+#' nearest part inside, so configurations on a limit are more frequent.
+#' `$as_sampler()` and `$as_design()` draw evenly.
+#'
+#' **Integers** are rounded at the very end. For a tilted region, `$predict()` can
+#' then call a configuration outside. This is frequent if an integer has only a
+#' few values, and in grid search, where most points lie on the boundary. Such
+#' configurations are next to the region and fine to use.
+#'
+#' **Hyperband.** Leave the budget parameter out of the search space of the past
+#' runs. Then either tune over your own search space with the budget and pass
+#' `$as_sampler()`, or add the budget to the learned space with
+#' `c(learner$as_search_space(), paradox::ps(epochs = paradox::p_int(1, 16, tags =
+#' "budget")))`.
+#'
+#' **Pipelines.** Hyperparameters of a pipeline have a prefix, for example
+#' `classif.svm.cost`. Name the columns of the past runs and the parameters of
+#' their search space like this before training. Adding the prefix afterwards with
+#' `paradox::ps_union()` works only for a box without `by` column: for `z` values,
+#' paradox 1.0.1 adds the prefix twice.
+#'
+#' **First configurations for a learned space.** `$as_design()` contains
+#' hyperparameters, so it fits `$as_search_space()` only for a box without `by`
+#' column. For the other cases, use
+#' `paradox::generate_design_random(space, n)$data`.
+#'
 #' # Copies
 #'
 #' `other <- learner` gives the same learner a second name, so training one also
@@ -147,6 +199,66 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
           search_margin(model$regions[[i]], u[rows, , drop = FALSE]))
       }
       out
+    },
+
+    #' @description
+    #' The region as a search space for tuners, for example random search, grid
+    #' search or Bayesian optimization. See the section "Tuning inside the
+    #' region".
+    #' @param level (`character(1)` or `NULL`) A value of the `by` column, to get
+    #'   the space for this value only, without the column itself. With `NULL`,
+    #'   the space covers all values and contains the column as a parameter. Leave
+    #'   it out if there is no `by` column.
+    #' @return A new `ParamSet`.
+    as_search_space = function(level = NULL) {
+      region_search_space(private$.trained(), level)
+    },
+
+    #' @description
+    #' The smallest and largest value of each hyperparameter as a plain
+    #' `ParamSet` with the original names, types and log scales. For a tilted
+    #' shape, such as an ellipsoid, this loses the shape: the bounds also
+    #' contain combinations that do not belong to the region, and are a little too
+    #' wide if the region reaches beyond the limits of the search space. Use
+    #' `$as_search_space()` to keep it.
+    #' @param level (`character(1)`) A value of the `by` column. Required if there
+    #'   is one, because each value has its own bounds.
+    #' @return A new `ParamSet`.
+    as_param_set = function(level = NULL) {
+      region_param_set(private$.trained(), level)
+    },
+
+    #' @description
+    #' A sampler that draws configurations evenly from the region, for hyperband
+    #' and other functions that accept a [paradox::Sampler]. Its values are on
+    #' the scale that paradox uses internally, that is, logged for parameters with
+    #' `logscale = TRUE`. `$sample(n)$transpose()` returns them on the original
+    #' scale. Use it only with a search space that has the same log scales, not
+    #' with one that has its own `trafo`.
+    #' @param level (`character(1)` or `NULL`) A value of the `by` column. With
+    #'   `NULL`, the values are drawn equally often and included as a column.
+    #' @return A [paradox::Sampler]. Its parameters have the names and bounds of
+    #'   the original search space.
+    as_sampler = function(level = NULL) {
+      region_sampler(private$.trained(), level)
+    },
+
+    #' @description
+    #' Random configurations from the region, to try first on a new task. They
+    #' suit the tuner `design_points` together with your own search space.
+    #' @param n (`integer(1)`) Number of configurations.
+    #' @param level (`character(1)` or `NULL`) As for `$as_sampler()`.
+    #' @return A `data.table` with `n` rows and one column per hyperparameter, plus
+    #'   the `by` column if there is one and `level` is `NULL`. **Parameters with
+    #'   `logscale = TRUE` are logged**, as `design_points` expects. Your search
+    #'   space must therefore use the same names and log scales as the one the
+    #'   learner was trained with. A space with its own transformation, such as
+    #'   `trafo = function(x) 2^x`, does not fit and gives wrong values without an
+    #'   error. For values on the original scale, for example to use with
+    #'   `$predict()`, use
+    #'   `data.table::rbindlist(learner$as_sampler()$sample(n)$transpose())`.
+    as_design = function(n, level = NULL) {
+      region_design(private$.trained(), n, level)
     },
 
     #' @description

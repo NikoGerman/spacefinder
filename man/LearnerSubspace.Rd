@@ -45,6 +45,59 @@ If the task has a \code{by} column, a separate region is learned for each of its
 values, and the outlier limit applies to each region.
 }
 
+\section{Tuning inside the region}{
+\tabular{ll}{
+   Method \tab Use it for \cr
+   \verb{$as_search_space()} \tab any tuner, as its \code{search_space} \cr
+   \verb{$as_sampler()} \tab hyperband, as its \code{sampler} \cr
+   \verb{$as_design(n)} \tab trying a few configurations first, with the tuner \code{design_points} \cr
+   \verb{$as_param_set()} \tab plain limits, for a report or another tool \cr
+}
+
+
+\strong{Names in the archive.} For a box, \verb{$as_search_space()} has the original
+hyperparameters with narrower limits. Other shapes cannot be written as limits.
+Their search space has the parameters \code{z1}, \code{z2} and so on, all from -1 to 1,
+which are translated into hyperparameters before each evaluation. A \code{z} value
+does not belong to a single hyperparameter. A tuning archive shows the \code{z}
+values and keeps the real ones in its column \code{x_domain}:
+\code{as.data.table(instance$archive, unnest = "x_domain")} lists them as
+\code{x_domain_cost} and so on, and \code{instance$result_x_domain} gives those of the
+best result.
+
+\strong{With a \code{by} column}, \verb{$as_search_space()} contains this column as a
+parameter and always uses \code{z} values, also for a box, because the limits
+depend on the value. With \code{level}, the column is left out, so set its value in
+the model yourself.
+
+\strong{Even spread.} Random \code{z} values are spread evenly over a box. For an
+ellipsoid they are denser in some directions. Where a region reaches beyond
+the limits of the search space, \verb{$as_search_space()} moves values to the
+nearest part inside, so configurations on a limit are more frequent.
+\verb{$as_sampler()} and \verb{$as_design()} draw evenly.
+
+\strong{Integers} are rounded at the very end. For a tilted region, \verb{$predict()} can
+then call a configuration outside. This is frequent if an integer has only a
+few values, and in grid search, where most points lie on the boundary. Such
+configurations are next to the region and fine to use.
+
+\strong{Hyperband.} Leave the budget parameter out of the search space of the past
+runs. Then either tune over your own search space with the budget and pass
+\verb{$as_sampler()}, or add the budget to the learned space with
+\code{c(learner$as_search_space(), paradox::ps(epochs = paradox::p_int(1, 16, tags = "budget")))}.
+
+\strong{Pipelines.} Hyperparameters of a pipeline have a prefix, for example
+\code{classif.svm.cost}. Name the columns of the past runs and the parameters of
+their search space like this before training. Adding the prefix afterwards with
+\code{paradox::ps_union()} works only for a box without \code{by} column: for \code{z} values,
+paradox 1.0.1 adds the prefix twice.
+
+\strong{First configurations for a learned space.} \verb{$as_design()} contains
+hyperparameters, so it fits \verb{$as_search_space()} only for a box without \code{by}
+column. For the other cases, use
+\code{paradox::generate_design_random(space, n)$data}.
+}
+
 \section{Copies}{
 \code{other <- learner} gives the same learner a second name, so training one also
 changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy.
@@ -91,6 +144,10 @@ rows if there are none. Read-only.}
     \item \href{#method-LearnerSubspace-initialize}{\code{LearnerSubspace$new()}}
     \item \href{#method-LearnerSubspace-train}{\code{LearnerSubspace$train()}}
     \item \href{#method-LearnerSubspace-predict}{\code{LearnerSubspace$predict()}}
+    \item \href{#method-LearnerSubspace-as_search_space}{\code{LearnerSubspace$as_search_space()}}
+    \item \href{#method-LearnerSubspace-as_param_set}{\code{LearnerSubspace$as_param_set()}}
+    \item \href{#method-LearnerSubspace-as_sampler}{\code{LearnerSubspace$as_sampler()}}
+    \item \href{#method-LearnerSubspace-as_design}{\code{LearnerSubspace$as_design()}}
     \item \href{#method-LearnerSubspace-print}{\code{LearnerSubspace$print()}}
     \item \href{#method-LearnerSubspace-clone}{\code{LearnerSubspace$clone()}}
   }
@@ -170,6 +227,122 @@ region, 0 its boundary, and negative values are outside. For
 example, 0.2 means that the configuration has covered 80\% of the way
 from the centre to the boundary.
 }
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_search_space"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_search_space}{}}}
+\subsection{\code{LearnerSubspace$as_search_space()}}{
+  The region as a search space for tuners, for example random search, grid
+search or Bayesian optimization. See the section "Tuning inside the
+region".
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_search_space(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)} or \code{NULL}) A value of the \code{by} column, to get
+the space for this value only, without the column itself. With \code{NULL},
+the space covers all values and contains the column as a parameter. Leave
+it out if there is no \code{by} column.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A new \code{ParamSet}.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_param_set"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_param_set}{}}}
+\subsection{\code{LearnerSubspace$as_param_set()}}{
+  The smallest and largest value of each hyperparameter as a plain
+\code{ParamSet} with the original names, types and log scales. For a tilted
+shape, such as an ellipsoid, this loses the shape: the bounds also
+contain combinations that do not belong to the region, and are a little too
+wide if the region reaches beyond the limits of the search space. Use
+\verb{$as_search_space()} to keep it.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_param_set(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)}) A value of the \code{by} column. Required if there
+is one, because each value has its own bounds.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A new \code{ParamSet}.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_sampler"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_sampler}{}}}
+\subsection{\code{LearnerSubspace$as_sampler()}}{
+  A sampler that draws configurations evenly from the region, for hyperband
+and other functions that accept a \link[paradox:Sampler]{paradox::Sampler}. Its values are on
+the scale that paradox uses internally, that is, logged for parameters with
+\code{logscale = TRUE}. \verb{$sample(n)$transpose()} returns them on the original
+scale. Use it only with a search space that has the same log scales, not
+with one that has its own \code{trafo}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_sampler(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)} or \code{NULL}) A value of the \code{by} column. With
+\code{NULL}, the values are drawn equally often and included as a column.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \link[paradox:Sampler]{paradox::Sampler}. Its parameters have the names and bounds of
+the original search space.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_design"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_design}{}}}
+\subsection{\code{LearnerSubspace$as_design()}}{
+  Random configurations from the region, to try first on a new task. They
+suit the tuner \code{design_points} together with your own search space.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_design(n, level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{n}}{(\code{integer(1)}) Number of configurations.}
+      \item{\code{level}}{(\code{character(1)} or \code{NULL}) As for \verb{$as_sampler()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \code{data.table} with \code{n} rows and one column per hyperparameter, plus
+the \code{by} column if there is one and \code{level} is \code{NULL}. \strong{Parameters with
+\code{logscale = TRUE} are logged}, as \code{design_points} expects. Your search
+space must therefore use the same names and log scales as the one the
+learner was trained with. A space with its own transformation, such as
+\code{trafo = function(x) 2^x}, does not fit and gives wrong values without an
+error. For values on the original scale, for example to use with
+\verb{$predict()}, use
+\code{data.table::rbindlist(learner$as_sampler()$sample(n)$transpose())}.
   }
 }
 
