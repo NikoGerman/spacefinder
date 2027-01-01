@@ -178,10 +178,15 @@ next configuration. There are two ways to combine it with a region.
 from the region**: evaluate a few configurations from it first. The tuner then goes on
 in your whole `space` and can leave the region again.
 
-The default settings of mlr3mbo need the package DiceKriging. This code runs only if
-it is installed.
+With its default settings, mlr3mbo also needs the packages mlr3learners, DiceKriging,
+rgenoud and ranger. This code runs only if they are installed.
 
-```{r mbo, eval = requireNamespace("mlr3mbo", quietly = TRUE) && requireNamespace("DiceKriging", quietly = TRUE) && requireNamespace("rgenoud", quietly = TRUE) && requireNamespace("mlr3learners", quietly = TRUE)}
+```{r, include = FALSE}
+mbo_packages <- c("mlr3mbo", "mlr3learners", "DiceKriging", "rgenoud", "ranger")
+has_mbo <- all(vapply(mbo_packages, requireNamespace, logical(1), quietly = TRUE))
+```
+
+```{r mbo, message = FALSE, eval = has_mbo}
 library(mlr3mbo)
 
 # search only the region
@@ -197,8 +202,8 @@ instance$result_x_domain
 ```
 
 ```{r, echo = FALSE, results = "asis"}
-if (!isTRUE(knitr::opts_chunk$get("eval")) || !requireNamespace("DiceKriging", quietly = TRUE)) {
-  cat("*The results are not shown here: DiceKriging was not installed when this page was built.*")
+if (!has_mbo) {
+  cat("*The results are not shown here: some of these packages were missing when this page was built.*")
 }
 ```
 

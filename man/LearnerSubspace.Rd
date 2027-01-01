@@ -163,7 +163,8 @@ tuner <- tnr("hyperband", sampler = learner$as_sampler())
 tuner$optimize(instance)
 }\if{html}{\out{</div>}}
 
-Bayesian optimization (needs the package mlr3mbo, and usually DiceKriging): evaluate some configurations
+Bayesian optimization (needs the package mlr3mbo and, with its default settings,
+mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 first. The tuner then starts from their results instead of its own first
 configurations. They count towards the limit of the terminator. Afterwards it
 searches all of \code{space}, not only the region.
