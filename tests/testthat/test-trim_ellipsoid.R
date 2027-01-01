@@ -148,7 +148,6 @@ test_that("points without an extent in some direction work", {
 })
 
 test_that("large problems work", {
-  skip_on_cran()
   points <- withr::with_seed(5, random_points(5000, 10, "cluster"))
   kept <- trim_ellipsoid(points$u, points$weight, 0.1, 0.01)
   expect_lte(sum(points$weight[!kept]), 0.1 + 2e-9)
@@ -156,7 +155,6 @@ test_that("large problems work", {
 })
 
 test_that("starts around single points find small clusters", {
-  skip_on_cran()
   ratio <- vapply(1:15, function(seed) {
     u <- withr::with_seed(5000 + seed, matrix(runif(18), 9, dimnames = list(NULL, c("a", "b"))))
     volume <- function(kept) enclose_points(u[kept, , drop = FALSE], 0.01)$log_volume

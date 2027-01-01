@@ -132,11 +132,12 @@ test_that("of two equally short intervals the one with more weight is kept", {
 })
 
 test_that("remaining ties go to the interval closest to the mean, in both directions", {
-  # three intervals of the same width and weight; the mean is 0.46 or 0.54
+  # three intervals of the same width and weight; the mean is 0.4 or 0.6
   position <- c(0.1, 0.3, 0.5, 0.7)
   shortest <- function(position) {
-    axis <- new_axis(position, position, c(0.2, 0.2, 0.2, 0.4))
-    found <- shortest_interval(axis, rep(0.25, 4), list(need = 0.5, min_width = 0.01))
+    weight <- rep(0.25, 4)
+    axis <- new_axis(position, position, weight, 0.5, 0.01)
+    found <- shortest_interval(axis, weight, list(need = 0.5, min_width = 0.01))
     axis$lower[c(found$first, found$last)]
   }
   expect_equal(shortest(position), c(0.3, 0.5))
@@ -146,7 +147,7 @@ test_that("remaining ties go to the interval closest to the mean, in both direct
 test_that("points within the minimum width are free", {
   position <- c(0.3, 0.305, 0.309, 0.9)
   weight <- c(0.6, 0.1, 0.1, 0.2)
-  axis <- new_axis(position, position, weight)
+  axis <- new_axis(position, position, weight, 0.5, 0.01)
   found <- shortest_interval(axis, weight, list(need = 0.5, min_width = 0.01))
   expect_equal(found, list(first = 1, last = 3, width = 0.01))
 })
@@ -165,11 +166,35 @@ test_that("nothing is left out without a gain", {
 })
 
 test_that("large problems work", {
-  skip_on_cran()
   points <- withr::with_seed(5, random_points(5000, 10, "uniform"))
   for (limit in c(0.1, 0.5)) {
     kept <- trim(points, limit)
     expect_lte(sum(points$weight[!kept]), limit + 2e-9)
     expect_lt(box_volume(points, kept, 0.01), 0.9 * box_volume(points, TRUE, 0.01))
   }
+})
+
+test_that("the shortest interval is the best of all intervals", {
+  # the search looks only near the ends
+  withr::with_seed(6, for (i in 1:40) {
+    x <- sort(sample(20, 12, replace = TRUE)) / 20
+    weight <- rexp(12)
+    weight <- weight / sum(weight)
+    need <- sample(c(0.5, 0.7, 0.95), 1)
+    axis <- new_axis(x, x, weight, need, 0.01)
+    # some points are outside because of other parameters
+    left <- weight * (cumsum(weight) > 0.1)
+    found <- shortest_interval(axis, left, list(need = need, min_width = 0.01))
+    pairs <- expand.grid(from = unique(x), to = unique(x))
+    pairs <- pairs[pairs$from <= pairs$to, ]
+    enough <- mapply(function(from, to) sum(left[x >= from & x <= to]) >= need,
+      pairs$from, pairs$to)
+    if (!any(enough)) {
+      expect_null(found)
+    } else {
+      expect_equal(found$width, max(0.01, min((pairs$to - pairs$from)[enough])))
+      inside <- x >= axis$lower[found$first] & x <= axis$lower[found$last]
+      expect_gte(sum(left[inside]), need)
+    }
+  })
 })

@@ -47,7 +47,8 @@ trim_ellipsoid <- function(u, weight, limit, min_width) {
     need = 1 - limit - trim_tolerance,
     min_width = min_width, min_gain = 0.0005 * ncol(u)
   )
-  fits <- c(quick_fits(problem, limit), around_points(problem))
+  box <- trim_box(u, u, problem$weight, limit, min_width)
+  fits <- c(quick_fits(problem, box), around_points(problem))
   fits <- lapply(fits, exchange, problem = problem)
   inside <- lapply(fits, function(fit) fit$norm <= 1 + trim_tolerance)
   # exact fits, unlike in the search
@@ -57,13 +58,9 @@ trim_ellipsoid <- function(u, weight, limit, min_width) {
   inside[[pick_best(-log_volume)]][points$group]
 }
 
-# The two fast starts, concentrated
-quick_fits <- function(problem, limit) {
-  starts <- list(
-    trim_box(problem$u, problem$u, problem$weight, limit, problem$min_width),
-    closest_to_mean(problem)
-  )
-  lapply(starts, function(kept) {
+# The two fast starts, concentrated. `box` are the points that trim_box() keeps.
+quick_fits <- function(problem, box) {
+  lapply(list(box, closest_to_mean(problem)), function(kept) {
     distance <- spread_norm(problem$u, problem$weight * kept, problem$min_width)
     concentrate(fit_kept(problem, distance, kept), problem)
   })

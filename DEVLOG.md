@@ -194,7 +194,8 @@ The search now has additional starts around single points. On 120 new small case
 found the smallest ellipsoid every time (92% before), and on 25 sets of 60 to 300
 points it was up to 16% smaller and never larger. Rare bad cases remain: with 8
 points of which 4 may be left out, one result is 6 times too large.
-`svm_runs` takes about 0.6 seconds, 5000 points with 10 parameters about 3.5.
+`svm_runs` takes about 0.6 seconds, 5000 points with 10 parameters about 3.5
+(faster since 1 January 2027, see below).
 
 **Example:** the good area of SGD in `benchmark_data` is an ellipse with semi-axes
 0.42 and 0.12 at 45 degrees. With `max_outlier_frac = 0.05` the learner finds 0.42
@@ -273,7 +274,8 @@ For SGD in `benchmark_data`, whose good area is a tilted ellipse with an area of
 
 **Speed:** `svm_runs` (676 points) takes 1 to 2 seconds, about twice as long as for
 the ellipsoid. 1000 points with 5 parameters take about 5, and 5000 points with 10
-parameters about 20. Turning the axes takes most of this time.
+parameters about 20. Turning the axes takes most of this time. (Faster since 1
+January 2027, see below.)
 
 **Effect on real data:** regret on `svm_runs` as for iteration 6, mean of 2 random
 assignments to folds (full space 0.26). The three shapes do not differ clearly.
@@ -349,3 +351,63 @@ hyperparameter that depends on another one.
 which 8 had the highest budget and were imported. A second round inside the
 learned ellipsoid, imported together with the first and `param_set`, gave 16 of
 70.
+
+## Faster training (1 January 2027)
+
+**Planned:** training should not make anyone wait. Port the solver to C, then reduce
+what is left.
+
+**What happened:** over 90% of the time went into thousands of tiny problems, where
+R spends most of it on calling functions. `enclose_points()` is now plain C99
+(`src/enclose_points.c`). It needs no library, not even BLAS: the matrices are so
+small that simple loops are fast enough, and the result does not depend on which BLAS
+R uses. The solution is the same: on 600 random problems, many of them without an
+extent in some direction, the log volume differs from that of the old solver, which
+now lives in the tests, by at most 0.0000004, and no constraint is violated.
+
+What else helped:
+
+- **Fewer steps.** When the barrier gets weaker, Newton's method first goes much too
+  far and then needs many short steps. A primal-dual step, which also estimates how
+  strongly each point pulls, needs 35 to 45% fewer.
+- **Turning the axes** measures how far out the points are once per frame, not once
+  per attempt. A frame that is clearly worse than the best one is no longer solved
+  to the end.
+- **The box search** looks only at points near the ends of a range. The others cannot
+  be left out anyway, and the result is identical.
+- **Rough boxes** are enough as starts in tilted frames.
+
+Seconds for training, both versions measured on the same machine one after the other,
+`max_outlier_frac = 0.1`, uniform random data except for `svm_runs`:
+
+| | Box | Ellipsoid | Parallelotope |
+|---|---|---|---|
+| `svm_runs` (676 points, 2 parameters) | 0.04, now 0.03 | 0.75, now 0.11 | 1.31, now 0.11 |
+| 1000 points, 5 parameters | 0.05, now 0.04 | 1.29, now 0.24 | 4.70, now 0.32 |
+| 1000 points, 10 parameters | 0.11, now 0.09 | 4.08, now 0.74 | 12.7, now 1.1 |
+| 5000 points, 10 parameters | 0.35, now 0.22 | 1.93, now 0.66 | 20.2, now 2.1 |
+
+**Are the regions as small as before?** On average, yes. The first fast version gave
+ellipsoids that were 0.1% smaller on average in 160 random sets (at most 4% larger
+and 7% smaller), but single parallelotopes that were up to 32% larger. I first
+blamed chance. The review found the real reason: some starts had been left out. With
+up to 100 points they are back, because they cost little there. In 72 new sets
+(uniform, clustered, integer, correlated; 2 to 10 parameters, 20 to 500 points) the
+parallelotopes are now 0.4% smaller on average than with the old version. Two are
+more than 3% larger (15% at worst, both with 60 points and 10 parameters), six more
+than 3% smaller (19% at most). Training took 0.2 instead of 2.3 seconds on average.
+
+On the real data nothing changed: the regret on `svm_runs` is the same as in
+iteration 7 for the box and the parallelotope, and within 0.01 for the ellipsoid.
+
+**Example:** learning a parallelotope from `svm_runs` takes 0.11 seconds instead of
+1.3 and gives the same volume, 0.5583.
+
+**What did not help:** starting a turned frame from the region of the previous one
+saves hardly any steps. Leaving out the box starts with thousands of points would
+halve the time, but made single regions up to 74% larger.
+
+**Found on the way:** learning an ellipsoid or parallelotope from exactly 7 points
+with a single parameter stopped with an error, because the old solver selected more
+points than there were. This is fixed and tested. Running the tests takes
+about 50 seconds as on CRAN (89 before), although four slow tests now run there too.

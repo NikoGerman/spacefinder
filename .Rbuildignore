@@ -19,3 +19,4 @@ data-raw/
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
 ^tests/testthat/_problems$
+^src/.*\.(o|so|dll)$

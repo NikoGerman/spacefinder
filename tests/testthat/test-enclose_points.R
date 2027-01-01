@@ -129,6 +129,17 @@ test_that("tiny ellipsoids far from 0 work with a small minimum width", {
   }
 })
 
+test_that("the first selection is not larger than the number of points", {
+  # this once failed for 7 points with one parameter
+  withr::with_seed(1, for (n in 5:12) {
+    u <- matrix(runif(n), n)
+    for (shape in c("ellipsoid", "parallelotope")) {
+      expect_equal(enclose_points(u, 0.01, shape = shape)$log_volume,
+        log(diff(range(u)) / 2), tolerance = 1e-5)
+    }
+  })
+})
+
 test_that("points missed by the first selection are added", {
   # the first selection is by a guess that is wrong on purpose
   u <- withr::with_seed(1, matrix(runif(400), 200))
@@ -138,4 +149,88 @@ test_that("points missed by the first selection are added", {
   fit <- enclose_points(u, 0.01, distance = guess)
   expect_lte(max(fit_norm(fit, u)), 1 + 1e-12)
   expect_equal(fit$log_volume, enclose_points(u, 0.01)$log_volume, tolerance = 1e-5)
+})
+
+# --- C code against the version in R -------------------------------------------
+
+shapes <- c("ellipsoid", "parallelotope")
+
+expect_same <- function(u, min_width, gap = 1e-6) {
+  for (shape in shapes) {
+    fit <- enclose_points(u, min_width, gap, shape = shape)
+    reference <- reference_barrier(u, min_width, gap, shape = shape)
+    expect_lt(abs(fit$log_volume - reference$log_volume), 2 * gap)
+    # inside all constraints, not only almost
+    expect_lte(max(fit_norm(fit, u, shape)), 1 + 1e-9)
+    values <- eigen(fit$A, TRUE, only.values = TRUE)$values
+    expect_gt(min(values), 0)
+    expect_lte(max(values), 2 / min_width * (1 + 1e-9))
+    expect_equal(fit$A, t(fit$A))
+    expect_true(all(fit$pull >= 0))
+    expect_lte(sum(fit$pull), ncol(u) * (1 + 1e-3 + 10 * gap))
+  }
+}
+
+test_that("the C code and the reference agree for 1 to 10 parameters", {
+  withr::with_seed(11, for (p in 1:10) {
+    expect_same(matrix(runif(3 * p * p), 3 * p), 0.01)
+    # more points than it starts with
+    if (p <= 6) expect_same(matrix(rnorm(200 * p), 200) / 10, 0.01)
+  })
+})
+
+test_that("they agree for points without an extent in some direction", {
+  withr::with_seed(12, {
+    x <- runif(12)
+    y <- runif(12)
+    cases <- list(
+      constant = cbind(x, 0.5), collinear = cbind(x, y, x / 2 + y / 3),
+      duplicate = cbind(x, y)[rep(1:3, 4), ], equal = matrix(0.3, 5, 3),
+      single = cbind(0.2, 0.9, 0.4, 0.1), one_value = matrix(0.4),
+      few = matrix(runif(12), 2), close = 0.5 + cbind(x, y) * 1e-6,
+      integer = round(cbind(3 * x, 2 * y))
+    )
+  })
+  for (u in cases) {
+    for (min_width in c(1e-4, 0.01, 1)) expect_same(unname(u), min_width)
+  }
+})
+
+test_that("they agree with a large gap, and about giving up", {
+  withr::with_seed(13, for (p in c(1, 2, 4, 7)) {
+    u <- matrix(runif(15 * p), 15)
+    expect_same(u, 0.01, gap = 0.02)
+    for (shape in shapes) {
+      best <- reference_barrier(u, 0.01, shape = shape)$log_volume
+      for (size in c(1e-3, 0.1, 3)) {
+        # certain that it is larger, and certain that it is not
+        give_up <- function(limit) {
+          enclose_points(u, 0.01, size / 10, limit, shape = shape)
+        }
+        expect_null(give_up(best - size))
+        expect_false(is.null(give_up(best + 1e-5)))
+      }
+    }
+  })
+})
+
+test_that("unusable input stops with an error", {
+  u <- withr::with_seed(14, matrix(runif(20), 10))
+  distance <- rep(1, 10)
+  for (shape in shapes) {
+    for (bad in c(NA, NaN, Inf, -Inf)) {
+      expect_error(enclose_points(replace(u, 3, bad), 0.01, 1e-3, Inf, distance, shape),
+        "missing or infinite")
+    }
+    # finite, but the squares are not
+    expect_error(enclose_points(u * 1e200, 0.01, 1e-3, Inf, distance, shape), "too large")
+    expect_error(enclose_points(u[0, ], 0.01, 1e-3, Inf, numeric(), shape), "at least one row")
+    expect_error(enclose_points(u, 0.01, 1e-3, Inf, 1, shape), "one number per point")
+    expect_error(enclose_points(u, 0.01, 1e-3, Inf, distance * NA, shape), "missing values")
+    for (bad in c(0, -1, NA, Inf)) {
+      expect_error(enclose_points(u, bad, 1e-3, Inf, distance, shape), "positive")
+      expect_error(enclose_points(u, 0.01, bad, Inf, distance, shape), "positive")
+    }
+    expect_error(enclose_points(u, 0.01, 1e-3, NA, distance, shape), "give_up")
+  }
 })

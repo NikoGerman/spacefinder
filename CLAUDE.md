@@ -78,7 +78,8 @@ Rules:
 ## Solvers
 
 - No external solver and no `lambda`. CVXR is only a reference for checking results in scratch scripts (`psolve()`, `value()`, `status()`; Clarabel often fails with the minimum width constraint, SCS is slow and slightly infeasible).
-- Hard problem: `enclose_points()`, a barrier Newton method for `shape = "ellipsoid"` or `"parallelotope"`. Always feasible, with the minimum width as `lambda_max(A) <= 2 / min_width`.
+- Hard problem: `enclose_points()`, a barrier method for `shape = "ellipsoid"` or `"parallelotope"`. Always feasible, with the minimum width as `lambda_max(A) <= 2 / min_width`.
+- It is written in C (`src/enclose_points.c`, registered in `src/init.c`). `devtools::load_all()` rebuilds it; `pkgbuild::clean_dll()` first if in doubt. For timings use an installed package, because `load_all()` compiles without optimisation. `tests/testthat/helper-reference_barrier.R` is an independent version in R: if the problem changes, change both.
 - Parallelotope: `enclose_in_frames()` solves in up to three frames, keeps the smallest, and `turn_frame()` turns its axes as long as the volume falls. Test with squares and cubes, not only with long rectangles.
 - Outliers: `trim_box()`, `trim_ellipsoid()`, `trim_parallelotope()` choose which points to leave out. They are local searches; the limit on the weight is never exceeded.
 - Box takes min and max of the kept points, widens to `min_width` where narrower (moved inside [0,1]) and to whole integer cells.
@@ -88,6 +89,7 @@ Rules:
 - Imports: R6, checkmate, data.table, paradox. Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
 - Use `pkg::fun()` or `@importFrom`, never `@import` (except data.table) and never `:::`.
 - Suggested packages always behind `requireNamespace()`.
+- C only for the solver, and only if profiling shows that R is too slow: C99, R's own API, no Rcpp, no compiler extensions, memory from `R_alloc()`, `R_CheckUserInterrupt()` in long loops.
 - Validate public inputs with checkmate. Errors via `stop(..., call. = FALSE)` that say how to fix the problem.
 - `data.table` for tables, native `|>`, `TRUE`/`FALSE` written out, no tidyverse.
 - In `dt[i, ]`, `i` must be a bare local variable or built outside the brackets; expressions like `x$rows` clash with column names.
@@ -115,6 +117,6 @@ Test properties, not just that code runs. The old suite checked mostly classes a
 
 ## Commits
 
-`type(scope): imperative sentence`, then `Refs #issue`. Issues 1 to 15 have the same number as their iteration; close them when the work is on `rewrite` and CI is green. Types: feat, fix, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. Author: `Nikolai German <129080480+NikoGerman@users.noreply.github.com>`. Reviewed work goes to the branch `rewrite`; never push to `main` or change tags and releases without asking.
+`type(scope): imperative sentence`, then `Refs #issue`. Issues 1 to 15 have the same number as their iteration; close them when the work is on `rewrite` and CI is green. Types: feat, fix, perf, refactor, test, docs, chore. One logical change per commit, and `load_all()` and `test()` must pass at each. Author: `Nikolai German <129080480+NikoGerman@users.noreply.github.com>`. Reviewed work goes to the branch `rewrite`; never push to `main` or change tags and releases without asking.
 
 After each iteration, add to `DEVLOG.md`: what was planned, what happened, one concrete example.

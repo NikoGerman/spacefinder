@@ -345,7 +345,10 @@ canonical_to_unit <- function(region, z) {
 }
 
 # add a vector to every row
-translate <- function(x, by) x + rep(by, each = nrow(x))
+translate <- function(x, by) x + repeat_each(by, nrow(x))
+
+# rep(x, each = times), but three times as fast, which matters in the searches
+repeat_each <- function(x, times) rep.int(x, rep.int(times, length(x)))
 
 row_max <- function(x) {
   do.call(pmax, lapply(seq_len(ncol(x)), function(j) x[, j]))

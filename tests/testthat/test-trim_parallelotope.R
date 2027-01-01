@@ -11,8 +11,6 @@ rotate <- function(degrees) {
 # corners of the cube [-1, 1]^p
 corners <- function(p) unname(as.matrix(expand.grid(rep(list(c(-1, 1)), p))))
 
-on_cran <- function() !identical(Sys.getenv("NOT_CRAN"), "true")
-
 max_norm <- function(fit, u) max(abs(sweep(u %*% t(fit$A), 2, -fit$b)))
 
 log_size <- function(u, min_width = 0.01) enclose_in_frames(u, min_width)$log_volume
@@ -122,7 +120,7 @@ test_that("the axes of a tilted square or cube are found", {
       u <- named(0.5 + tcrossprod(sweep(z, 2, c(0.2, 0.18), "*"), rotate(degrees)))
       expect_lt(exp(log_size(u)) / (0.2 * 0.18), 1.05)
     }
-    for (p in c(3, if (!on_cran()) 5)) {
+    for (p in c(3, 5)) {
       turn <- qr.Q(qr(matrix(rnorm(p^2), p)))
       u <- named(0.5 + 0.2 * tcrossprod(matrix(runif(200 * p, -1, 1), 200), turn))
       expect_lt(exp(log_size(u)) / 0.2^p, 1.05)
@@ -315,7 +313,6 @@ test_that("trimming works for points without an extent in some direction", {
 })
 
 test_that("large problems work", {
-  skip_on_cran()
   u <- withr::with_seed(11, random_set(3000, 8, "cluster"))
   u[1:200, ] <- withr::with_seed(12, runif(1600))
   kept <- trim_parallelotope(u, rep(1 / 3000, 3000), 0.1, 0.01)

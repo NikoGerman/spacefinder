@@ -225,7 +225,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 - **Depends:** R (>= 4.3.0)
 - **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1).
-- **Compiled code:** none for now. The slow part of the ellipsoid is one function, `solve_barrier()`. If validation in iteration 10 is too slow, port it to C and keep the R version as a test reference
+- **Compiled code:** one C file, `src/enclose_points.c`, for the solver of the ellipsoid and the parallelotope. It uses nothing but R's own API, so there is no dependency. The tests compare it with a version in R. Everything else stays in R
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
 - **Removed:** knitr (from Imports), generics, patchwork, scales
 
@@ -234,7 +234,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 - [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
 - [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
 - [ ] Every example under 5 s, no more than two cores, no `\dontrun`
-- [ ] Tests in CRAN mode under about a minute in total (about 100 s after iteration 7), or move more to `skip_on_cran()`
+- [ ] Tests in CRAN mode under about a minute in total (50 to 60 s since the solver is in C), or move more to `skip_on_cran()`
 - [ ] Suggested packages guarded with `requireNamespace()` in examples, tests and vignettes
 - [ ] `\value` in every exported Rd file
 - [ ] DESCRIPTION: Title in title case, method reference `Perrone et al. (2019) <doi:10.48550/arXiv.1909.12552>`, `URL` and `BugReports`

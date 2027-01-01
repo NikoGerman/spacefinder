@@ -29,20 +29,22 @@ trim_tolerance <- 1e-9
 #' @param weight (`numeric()`) Weights of the points, which sum to 1.
 #' @param limit (`numeric(1)`) Largest total weight outside the box, below 1.
 #' @param min_width (`numeric(1)`) Smallest width that counts, above 0.
+#' @param reopen (`logical(1)`) Whether to do step 3, which takes most of the time.
 #' @return A logical vector, `TRUE` for the points inside the box.
 #' @noRd
-trim_box <- function(lower, upper, weight, limit, min_width) {
+trim_box <- function(lower, upper, weight, limit, min_width, reopen = TRUE) {
   if (limit == 0) {
     return(rep(TRUE, nrow(lower)))
   }
   ids <- order(colnames(lower), method = "radix")
   points <- do.call(order, c(lapply(ids, function(j) lower[, j]), list(weight)))
+  # the weight of one of ten tasks may add up to slightly more than 0.1
+  need <- 1 - limit - trim_tolerance
   problem <- list(
-    axes = lapply(ids, function(j) new_axis(lower[points, j], upper[points, j], weight[points])),
-    weight = weight[points],
-    # the weight of one of ten tasks may add up to slightly more than 0.1
-    need = 1 - limit - trim_tolerance,
-    min_width = min_width
+    axes = lapply(ids, function(j) {
+      new_axis(lower[points, j], upper[points, j], weight[points], need, min_width)
+    }),
+    weight = weight[points], need = need, min_width = min_width
   )
   p <- length(ids)
   whole <- list(first = rep(1L, p), last = integer(p), width = numeric(p),
@@ -52,7 +54,10 @@ trim_box <- function(lower, upper, weight, limit, min_width) {
   }
 
   starts <- list(cut_ends(whole, problem), whole)
-  boxes <- lapply(starts, function(box) reopen(shrink(box, problem), problem))
+  boxes <- lapply(starts, shrink, problem = problem)
+  if (reopen) {
+    boxes <- lapply(boxes, reopen_each, problem = problem)
+  }
   best <- pick_best(
     -vapply(boxes, log_volume, numeric(1)),
     vapply(boxes, function(box) sum(problem$weight[rowSums(box$outside) == 0]), numeric(1))
@@ -62,17 +67,35 @@ trim_box <- function(lower, upper, weight, limit, min_width) {
   kept
 }
 
-# One parameter: the edges of its distinct positions, and for each point the
-# number of its position
-new_axis <- function(lower, upper, weight) {
+# One parameter:
+# lower, upper: the edges of its distinct positions
+# position: for each point the number of its position
+# within: for each position the last one that is within the minimum width
+# low, high: the positions near each end, see near_end()
+new_axis <- function(lower, upper, weight, need, min_width) {
   sorted <- order(lower)
   first <- c(TRUE, diff(lower[sorted]) > 0)
-  list(
-    lower = lower[sorted[first]], upper = upper[sorted[first]],
+  edge <- list(lower = lower[sorted[first]], upper = upper[sorted[first]])
+  size <- diff(c(which(first), length(sorted) + 1L))
+  spare <- sum(weight) - need
+  c(edge, list(
     position = cumsum(first)[order(sorted)],
-    sorted = sorted, end = c(which(first)[-1] - 1L, length(sorted)),
+    within = findInterval(edge$lower + min_width, edge$upper),
+    low = near_end(sorted, size, weight, spare),
+    high = near_end(rev(sorted), rev(size), weight, spare),
     mean = sum(weight * (lower + upper)) / 2
-  )
+  ))
+}
+
+# A box leaves out at most the weight `spare`, so its edges are near the ends, and
+# the positions further inside can be ignored, which saves most of the time.
+# Counted from the outside: `points` are the points at the positions that matter,
+# and `end` is how many of them lie up to each position.
+near_end <- function(sorted, size, weight, spare) {
+  end <- cumsum(size)
+  outside <- c(0, cumsum(weight[sorted])[end])
+  end <- end[seq_len(sum(outside[-length(outside)] <= spare))]
+  list(points = sorted[seq_len(end[length(end)])], end = end)
 }
 
 log_volume <- function(box) sum(log(box$width))
@@ -105,23 +128,32 @@ set_interval <- function(box, problem, j, first, last) {
   box
 }
 
-# weight at or below each position
-cumulate <- function(axis, weight) cumsum(weight[axis$sorted])[axis$end]
+# The weight outside of each position of near_end(), and the numbers of those that
+# have weight themselves and lose at most `spare`
+outside_of <- function(side, weight, spare) {
+  up_to <- cumsum(weight[side$points])[side$end]
+  lost <- c(0, up_to[-length(up_to)])
+  list(lost = lost, used = which(up_to > lost & lost <= spare))
+}
 
 # The shortest interval that keeps enough weight, or NULL if there is none
 shortest_interval <- function(axis, weight, problem) {
-  up_to <- cumulate(axis, weight)
-  n <- length(up_to)
-  below <- c(0, up_to[-n])
-  first <- which(up_to > below & up_to[n] - below >= problem$need)
-  if (length(first) == 0) {
+  spare <- sum(weight) - problem$need
+  if (spare < 0) {
     return(NULL)
   }
-  last <- findInterval(below[first] + problem$need, up_to, left.open = TRUE) + 1L
+  n <- length(axis$lower)
+  low <- outside_of(axis$low, weight, spare)
+  high <- outside_of(axis$high, weight, spare)
+  first <- low$used
+  lost <- low$lost[first]
+  # the most that can be left out at the upper end
+  last <- n + 1L - high$used[findInterval(spare - lost, high$lost[high$used])]
   # points within the minimum width are free
-  last <- pmax(last, findInterval(axis$lower[first] + problem$min_width, axis$upper))
+  last <- pmax(last, axis$within[first])
   width <- interval_width(axis, first, last, problem$min_width)
-  best <- pick_best(-width, up_to[last] - below[first], -off_centre(axis, first, last))
+  lost <- lost + high$lost[n + 1L - last]
+  best <- pick_best(-width, -lost, -off_centre(axis, first, last))
   list(first = first[best], last = last[best], width = width[best])
 }
 
@@ -157,20 +189,17 @@ cut_ends <- function(box, problem) {
     spare <- sum(weight) - problem$need
     cuts <- do.call(rbind, lapply(seq_along(problem$axes), function(j) {
       axis <- problem$axes[[j]]
-      up_to <- cumulate(axis, weight)
-      n <- length(up_to)
-      below <- c(0, up_to[-n])
-      used <- which(up_to > below)
-      lowest <- used[1]
-      highest <- used[length(used)]
-      cut_low <- used[used > lowest & below[used] <= spare]
-      cut_high <- used[used < highest & up_to[n] - up_to[used] <= spare]
-      first <- c(cut_low, rep(lowest, length(cut_high)))
-      last <- c(rep(highest, length(cut_low)), cut_high)
+      low <- outside_of(axis$low, weight, spare)
+      high <- outside_of(axis$high, weight, spare)
+      # the first one is the present end
+      cut_low <- low$used[-1]
+      cut_high <- high$used[-1]
+      first <- c(cut_low, rep(low$used[1], length(cut_high)))
+      last <- length(axis$lower) + 1L - c(rep(high$used[1], length(cut_low)), cut_high)
       if (length(first) == 0) {
         return(NULL)
       }
-      lost <- c(below[cut_low], up_to[n] - up_to[cut_high])
+      lost <- c(low$lost[cut_low], high$lost[cut_high])
       gain <- log(box$width[j] / interval_width(axis, first, last, problem$min_width))
       best <- pick_best(gain / lost, -off_centre(axis, first, last))
       c(j, first[best], last[best], gain[best] / lost[best])
@@ -188,7 +217,7 @@ cut_ends <- function(box, problem) {
 
 # Leave a local optimum: open each parameter in turn, shrink another one first.
 # Going through the parameters again gains little.
-reopen <- function(box, problem) {
+reopen_each <- function(box, problem) {
   p <- length(problem$axes)
   if (p == 1) {
     return(box)

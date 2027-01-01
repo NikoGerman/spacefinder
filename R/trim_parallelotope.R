@@ -17,8 +17,8 @@
 #
 # Which points to leave out is a combinatorial problem, solved by a local search:
 #
-# 1. Starts: the points that an ellipsoid search keeps (a quick one if there are
-#    many points), and those that trim_box() keeps in each frame.
+# 1. Starts: the points that an ellipsoid search keeps (only a quick one if there
+#    are many points), and those that trim_box() keeps in each frame.
 # 2. Find the best frame of each start, and improve the start there with
 #    concentrate() and exchange().
 # 3. Keep the smallest result, or a start if that is smaller. The start that
@@ -37,15 +37,21 @@ enclose_in_frames <- function(u, min_width, gap = 1e-6, turn = TRUE) {
   # sorted, so that the order of the input does not decide about the axes
   columns <- order(colnames(u), method = "radix")
   u <- u[order(distinct_points(u)$group), columns, drop = FALSE]
-  fit_in <- function(frame) {
-    fit <- enclose_points(u %*% frame, min_width, gap, shape = "parallelotope")
-    c(fit, list(frame = frame))
+  # it is the same in all frames
+  distance <- spread_norm(u, rep(1, nrow(u)), min_width)
+  fit_in <- function(frame, give_up = Inf) {
+    fit <- enclose_points(u %*% frame, min_width, gap, give_up, distance, "parallelotope")
+    if (!is.null(fit)) c(fit, list(frame = frame))
   }
   best <- NULL
   for (frame in candidate_frames(u, min_width)) {
-    fit <- fit_in(frame)
-    # Equal within the accuracy: the first one, so that rounding does not decide
-    if (is.null(best) || fit$log_volume < best$log_volume - 1e-5) best <- fit
+    if (is.null(best)) {
+      best <- fit_in(frame)
+    } else {
+      fit <- fit_in(frame, give_up = best$log_volume)
+      # Equal within the accuracy: the first one, so that rounding does not decide
+      if (!is.null(fit) && fit$log_volume < best$log_volume - 1e-5) best <- fit
+    }
   }
   if (turn && ncol(u) > 1) {
     frame <- turn_frame(u, best, min_width)
@@ -61,6 +67,16 @@ enclose_in_frames <- function(u, min_width, gap = 1e-6, turn = TRUE) {
 turn_frame <- function(u, fit, min_width) {
   frame <- fit$frame
   log_volume <- fit$log_volume
+  # what follows from the frame
+  place <- function(fit) {
+    z <- u %*% frame
+    list(
+      z = z, wide = apply(z, 2, max) - apply(z, 2, min) > min_width,
+      # the points that matter change little when the axes are turned
+      distance = fit_norm(fit, z, "parallelotope")
+    )
+  }
+  now <- place(fit)
   pairs <- utils::combn(ncol(u), 2, simplify = FALSE)
   for (degrees in list(c(30, 60), c(-15, 15), c(-7.5, 7.5), c(-3.75, 3.75), c(-1.875, 1.875))) {
     repeat {
@@ -68,18 +84,18 @@ turn_frame <- function(u, fit, min_width) {
       for (pair in pairs) {
         # Without an extent in one direction, a diamond around the line has half
         # the area of a narrow rectangle, but this is no useful finding.
-        along <- u %*% frame[, pair]
-        if (min(apply(along, 2, max) - apply(along, 2, min)) <= min_width) next
+        if (!all(now$wide[pair])) next
         for (angle in degrees * pi / 180) {
-          turned <- frame
-          turned[, pair] <- frame[, pair] %*%
-            matrix(c(cos(angle), sin(angle), -sin(angle), cos(angle)), 2)
+          turn <- matrix(c(cos(angle), sin(angle), -sin(angle), cos(angle)), 2)
+          z <- now$z
+          z[, pair] <- z[, pair] %*% turn
           target <- log_volume - 0.002
           # a rough fit is enough, and it stops early if the volume is larger
-          new <- enclose_points(u %*% turned, min_width, 0.01, target, shape = "parallelotope")
+          new <- enclose_points(z, min_width, 0.01, target, now$distance, "parallelotope")
           if (!is.null(new) && new$log_volume < target) {
-            frame <- turned
+            frame[, pair] <- frame[, pair] %*% turn
             log_volume <- new$log_volume
+            now <- place(new)
             better <- TRUE
           }
         }
@@ -134,20 +150,28 @@ trim_parallelotope <- function(u, weight, limit, min_width) {
     enclose_in_frames(u[kept, , drop = FALSE], min_width, gap = 1e-3, turn = turn)
   }
 
-  kept <- if (nrow(u) <= 30) {
-    # worth it: the quick one is more often far off with few points
-    trim_ellipsoid(u, weight, limit, min_width)
-  } else {
-    quick <- quick_fits(problem, limit)
-    quick <- quick[[pick_best(-vapply(quick, `[[`, numeric(1), "log_volume"))]]
-    quick$norm <= 1 + trim_tolerance
+  box <- trim_box(u, u, weight, limit, min_width)
+  quick <- quick_fits(problem, box)
+  quick <- quick[[pick_best(-vapply(quick, `[[`, numeric(1), "log_volume"))]]
+  kept <- list(quick$norm <= 1 + trim_tolerance)
+  # With few points a single start is more often far off, and more starts cost little.
+  few <- nrow(u) <= 100
+  if (few) {
+    kept <- c(list(trim_ellipsoid(u, weight, limit, min_width)), kept)
   }
-  boxes <- lapply(candidate_frames(u[kept, , drop = FALSE], min_width), function(frame) {
-    turned <- round(u %*% frame, 10)
-    colnames(turned) <- colnames(u)
-    trim_box(turned, turned, weight, limit, min_width)
+  boxes <- lapply(kept, function(inside) {
+    # the first frame is the original one
+    frames <- candidate_frames(u[inside, , drop = FALSE], min_width)[-1]
+    lapply(frames, function(frame) {
+      turned <- round(u %*% frame, 10)
+      colnames(turned) <- colnames(u)
+      lapply(if (few) c(FALSE, TRUE) else FALSE, function(reopen) {
+        trim_box(turned, turned, weight, limit, min_width, reopen = reopen)
+      })
+    })
   })
-  starts <- unique(c(list(kept), boxes))
+  boxes <- unlist(unlist(boxes, recursive = FALSE), recursive = FALSE)
+  starts <- unique(c(kept, list(box), boxes))
   # Turning takes long with many parameters. Turning the improved ones again
   # gains little.
   fits <- lapply(starts, around, turn = ncol(u) <= 5)
