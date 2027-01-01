@@ -36,6 +36,16 @@ Yes, if your runs come from more than one data set. Without it, all runs are ran
 together, and easy data sets supply most of the "good" runs. Without it you also cannot
 use `resample_subspace()`. See [Use your own past runs](past-runs.html).
 
+### What if a low value is good, such as an error?
+
+Say `direction = "minimize"`. You need not change the numbers. See
+[Use your own past runs](past-runs.html#direction).
+
+### What about failed runs or missing results?
+
+Remove these rows from a table first, for example with `runs[is.finite(runs$auc), ]`.
+Results of mlr3 need nothing: failed runs are left out with a message.
+
 ### How many runs and tasks do I need?
 
 There is no fixed number. `resample_subspace()` needs at least 2 tasks, and gives an
@@ -54,14 +64,15 @@ as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
 ```
 
 But **one** categorical or logical column can split the data, with `by`. Each value gets
-its own region. See [One region per optimizer or kernel](levels.html). Hyperparameters
+its own region. See [One region per optimizer or kernel](levels.html). For two such columns,
+paste them into one, for example `paste(kernel, booster)`. Hyperparameters
 that exist only for some values (such as `degree` of a polynomial kernel) cannot be in
 one search space with the others; learn them separately.
 
 ### Which shape should I take?
 
 Start with the box: it is the easiest to read. In tests on real data the shape hardly
-mattered. See [Choose a region](../choose-a-region.html).
+mattered. See [Choose a region](choose-a-region.html).
 
 ### Can I learn from runs of Bayesian optimisation?
 
@@ -136,7 +147,6 @@ Common reasons:
 * No run may be left out (`max_outlier_frac = 0`), so a few odd runs stretch it.
 * `top_frac` is large, so nearly every run counts as good.
 * The good values differ between your tasks. Then no setting helps.
-* A hyperparameter that you tune on a log scale lacks `logscale = TRUE`.
 
 ```{r}
 c(default = volume(), no_outliers = volume(max_outlier_frac = 0),
@@ -150,6 +160,9 @@ A volume above about 0.75 saves little. Check with `resample_subspace()`, and se
 
 * `top_frac` is very small, so only one run per task counts.
 * `max_outlier_frac` is large.
+* A hyperparameter that you tune on a log scale lacks `logscale = TRUE`. Then almost all
+  good values lie in a small corner. See
+  [Use your own past runs](past-runs.html#log-scales).
 * Almost all good runs share one value. Then the region has the smallest width,
   `min_width` (0.01 of the range by default).
 
@@ -178,7 +191,7 @@ c(wanted_2 = nrow(tied$top(0.2)), wanted_5 = nrow(tied$top(0.5)))
 
 Asking for 2 runs gives 1 here, and asking for 5 gives 6.
 
-A learner saved with another version warns when you use it. Train it again if something
+A learner saved with another version warns when you use it. Create a new one and train it if something
 fails. See
 [Save, share and report a region](share-a-region.html#versions).
 
@@ -298,4 +311,4 @@ For other languages, see
 ## Next
 
 * [Save, share and report a region](share-a-region.html)
-* [Get started](../get-started.html)
+* [Get started](get-started.html)

@@ -170,10 +170,13 @@ you trained with `by`, the names of its values are included too (`levels`).
 
 Rules that follow:
 
-* Treat a saved learner like the data themselves.
+* Treat a saved learner like the data themselves. The same holds for a sampler from
+  `$as_sampler()`, which with `density = "top_runs"` holds the positions of the top runs in
+  the region, and for the results of `resample_subspace()` and `tune_subspace()`, which
+  hold the names of all tasks.
 * To share a region, share the search space, or only the numbers (see below).
-* The limits of a region were learned from your data. Think about whether they are
-  secret, too.
+* Each limit of a box is usually the exact value of one of your runs. If that matters,
+  round the limits before you share them.
 
 ## Versions
 
@@ -197,8 +200,9 @@ packageVersion("spacefinder")
 str(ellipsoid$param_set$values)
 ```
 
-If an old file fails, train again with your script and data. Do not try to repair the
-file. A new version can also give a slightly different region from the same data; see
+If the versions differ, create a new learner, e.g. with `LearnerSubspaceBox$new()`, and train
+it with your script and data. Do not train the loaded learner again: it would still run its
+old code. A new version can also give a slightly different region from the same data; see
 `NEWS` for changes.
 
 ## Use the region in another program
@@ -433,7 +437,8 @@ differ from your results:
 Only `r result$n_compared` of `r result$n_tasks` data sets are compared: on the others,
 at least half of the runs reach the best result, so tuning hardly matters there. If
 you picked shape or settings with `tune_subspace()`, say so, and say how many
-combinations you tried. The gain of the winner is then too optimistic.
+combinations you tried. The gain of the winner is then too optimistic. The median gain
+is not the difference of the two medians, because it is computed per data set first.
 
 ### A figure
 
@@ -453,8 +458,6 @@ Cite spacefinder and the method it follows:
 ```{r, warning = FALSE}
 citation("spacefinder")
 ```
-
-If the year is missing (`????`), as here for a development version, add it yourself.
 
 > Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019). Learning
 > search spaces for Bayesian optimization: Another view of hyperparameter transfer
