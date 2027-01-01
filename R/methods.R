@@ -19,6 +19,7 @@
 #'
 #' @param object A trained [LearnerSubspace].
 #' @param ... Ignored.
+#' @seealso [summary.LearnerSubspace] for the same region in words.
 #' @return A `data.table` with one row per region and the columns
 #'   * `level`: value of the `by` column (only if the task has one),
 #'   * `shape`: `"box"`, `"parallelotope"` or `"ellipsoid"`,
@@ -86,6 +87,8 @@ coef.LearnerSubspace <- function(object, ...) {
 #'
 #' @param object A trained [LearnerSubspace].
 #' @param x A result of `summary()`.
+#' @seealso [autoplot.LearnerSubspace] to see the region, [coef.LearnerSubspace]
+#'   for its numbers.
 #' @param ... Ignored.
 #' @return A `summary.LearnerSubspace` object, a list with
 #'   * `learner`: the class of the learner,
@@ -232,11 +235,12 @@ print.summary.LearnerSubspace <- function(x, ...) {
 }
 
 describe_relation <- function(first, second, r) {
-  meaning <- if (abs(r) < 0.1) {
+  meaning <- if (abs(r) < 0.2) {
     "hardly related"
   } else {
     paste0(
-      "if ", first, " is higher, good values of ", second, " are ",
+      "if ", first, " is higher, good values of ", second,
+      if (abs(r) < 0.5) " tend to be " else " are ",
       if (r > 0) "higher" else "lower"
     )
   }

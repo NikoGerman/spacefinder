@@ -75,6 +75,10 @@ test_that("print() of a summary words weak relations, limits their number and wa
   expect_match(describe_relation("a", "b", -0.62), "a and b: -0.62 (if a is higher, good values of b are lower)",
     fixed = TRUE)
   expect_match(describe_relation("a", "b", 0.05), "hardly related")
+  expect_match(describe_relation("a", "b", 0.3), "if a is higher, good values of b tend to be higher")
+  expect_match(describe_relation("a", "b", 0.15), "hardly related")
+  expect_match(describe_relation("a", "b", -0.45), "tend to be lower")
+  expect_match(describe_relation("a", "b", 0.55), "are higher")
   s <- summary(trained$ellipsoid)
   s$relations <- s$relations[rep(1:3, 5), ]
   s$regions$volume <- c(0.9, 0.1, 0.1)

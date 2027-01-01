@@ -56,3 +56,7 @@ task <- as_task_subspace(
 learner <- LearnerSubspaceEllipsoid$new()$train(task)
 summary(learner)
 }
+\seealso{
+\link{autoplot.LearnerSubspace} to see the region, \link{coef.LearnerSubspace}
+for its numbers.
+}

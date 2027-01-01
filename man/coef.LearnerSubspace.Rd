@@ -62,3 +62,6 @@ sum(z^2) <= 1
 # and with the learner
 learner$predict(data.frame(cost = 1, gamma = 0.01))$inside
 }
+\seealso{
+\link{summary.LearnerSubspace} for the same region in words.
+}
