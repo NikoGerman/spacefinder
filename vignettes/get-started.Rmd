@@ -1,0 +1,199 @@
+---
+title: "Get started"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Get started}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", dpi = 96, fig.width = 6, fig.height = 4.2,
+  out.width = "100%")
+data.table::setDTthreads(2)
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+has_mlr3 <- requireNamespace("mlr3", quietly = TRUE) &&
+  requireNamespace("mlr3tuning", quietly = TRUE) && requireNamespace("rpart", quietly = TRUE)
+```
+
+## The problem
+
+Tuning means trying many hyperparameter values to find good ones, and this costs time.
+Often you have tuned the same model before, on other data sets.
+spacefinder uses those past results to mark the part of the search space that is worth
+searching next time.
+
+Two words are used all the time:
+
+* A **task** is one past tuning problem, usually one data set.
+* A **region** is a part of the search space. A tuner then only tries values inside it.
+
+## Past runs
+
+The package includes `svm_runs`. It holds real runs of a support vector machine (SVM).
+Each row is one run: the task, the two hyperparameters `cost` and `gamma`, and the result
+`auc` (area under the ROC curve; higher is better).
+
+```{r}
+library(spacefinder)
+library(paradox)
+
+head(svm_runs)
+length(unique(svm_runs$task))
+```
+
+Your own table needs the same kind of columns. If you tuned with mlr3, you can skip the
+table, see [below](#from-mlr3-tuning).
+
+## Describe the runs
+
+`as_task_subspace()` needs to know what the columns mean.
+
+* `target` and `direction`: the result column, and whether high or low is better.
+* `param_set`: the search space, written with paradox as for any mlr3 tuner.
+  `logscale = TRUE` means that the values are compared by their logarithm.
+* `task_col`: the column that says which task a run belongs to.
+
+```{r}
+task <- as_task_subspace(
+  svm_runs,
+  target = "auc",
+  direction = "maximize",
+  param_set = ps(
+    cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = p_dbl(2^-10, 2^10, logscale = TRUE)
+  ),
+  task_col = "task"
+)
+task
+```
+
+## Learn a region
+
+Here the region is an **ellipsoid**. With two hyperparameters this is an ellipse.
+It is learned from the best runs of every task. Two settings matter most:
+
+* `top_frac = 0.1`: the best 10% of the runs of each task count as good.
+* `max_outlier_frac = 0.2`: the region may leave out up to 20% of these good runs.
+  They are called **outliers**. Without this, a few unusual runs make the region huge.
+
+```{r}
+learner <- LearnerSubspaceEllipsoid$new(top_frac = 0.1, max_outlier_frac = 0.2)
+learner$train(task)
+```
+
+## Look at the region
+
+```{r}
+summary(learner)
+```
+
+* `volume` is the share of the search space that the region covers. Smaller means less
+  to search.
+* The bounds are the smallest and largest values in the region. Not every combination
+  within them belongs to it.
+* The correlation says whether good values of one hyperparameter depend on the other.
+
+```{r region-plot, eval = has_ggplot2, fig.alt = "Ellipse in the plane of cost and gamma, both on log scales. Most good past runs lie inside it; the orange runs outside it were left out."}
+plot(learner)
+```
+
+`plot()` needs the package ggplot2.
+
+## Use the region
+
+Check single configurations with `$predict()`. `inside` says whether a configuration
+belongs to the region.
+
+```{r}
+learner$predict(data.frame(cost = c(10, 0.001), gamma = c(0.01, 100)))
+```
+
+For a tuner, `$as_search_space()` gives a search space.
+
+```{r}
+learner$as_search_space()
+```
+
+Its parameters are called `z1` and `z2`, and both run from -1 to 1. They are not
+`cost` and `gamma`. paradox translates each pair of `z` values into a point of the
+region before the model is trained.
+
+You can also draw configurations and try them yourself. The values below are on the
+original scale.
+
+```{r}
+set.seed(1)
+data.table::rbindlist(learner$as_sampler()$sample(5)$transpose())
+```
+
+To tune an SVM on a new data set, pass the search space to your tuner. This code is
+**not run here**, because it needs the packages mlr3learners and e1071.
+
+```{r, eval = FALSE}
+library(mlr3learners)
+library(mlr3tuning)
+
+instance <- ti(
+  task = tsk("sonar"),
+  learner = lrn("classif.svm", type = "C-classification", kernel = "radial"),
+  resampling = rsmp("cv", folds = 3),
+  measures = msr("classif.ce"),
+  search_space = learner$as_search_space(),
+  terminator = trm("evals", n_evals = 20)
+)
+tnr("random_search")$optimize(instance)
+instance$result_x_domain
+```
+
+## From mlr3 tuning
+
+Here is a complete run that you can try. It uses a decision tree (rpart). First, tune
+on two old data sets. Then learn a box, which is one range per hyperparameter. Then tune
+on a third data set inside the box. The runs are far too few for real use.
+
+```{r past, eval = has_mlr3}
+library(mlr3)
+library(mlr3tuning)
+set.seed(1)
+
+space <- ps(
+  cp = p_dbl(1e-4, 0.1, logscale = TRUE),
+  minsplit = p_int(2, 64, logscale = TRUE)
+)
+tune_tree <- function(data, search_space, n_evals) {
+  # capture.output() hides the long log of mlr3
+  invisible(capture.output(result <- tune(
+    tnr("random_search", batch_size = n_evals), tsk(data), lrn("classif.rpart"),
+    rsmp("holdout"), msr("classif.ce"), term_evals = n_evals, search_space = search_space
+  )))
+  result
+}
+past <- list(
+  cancer = tune_tree("breast_cancer", space, 20),
+  credit = tune_tree("german_credit", space, 20)
+)
+box <- LearnerSubspaceBox$new(top_frac = 0.2)$train(as_task_subspace(past))
+new <- tune_tree("sonar", box$as_search_space(), 10)
+```
+
+No table was needed: `as_task_subspace()` took the tuning results as they are.
+
+```{r, eval = has_mlr3}
+box
+new$result_x_domain
+new$result_y
+```
+
+`result_y` is the classification error of the best tree: the share of wrong answers.
+
+## What next
+
+* [Choose a region](choose-a-region.html): the three shapes, their settings, and how to
+  check that a region helps **your** tasks. Do this before you rely on a region.
+* [Complete example](https://nikogerman.github.io/spacefinder/articles/complete-example.html),
+  [past runs](https://nikogerman.github.io/spacefinder/articles/past-runs.html),
+  [tuners](https://nikogerman.github.io/spacefinder/articles/tuners.html) and
+  [levels](https://nikogerman.github.io/spacefinder/articles/levels.html) (one region per
+  value of a categorical column) on the website.
+* `?LearnerSubspace` for all ways to use a region.

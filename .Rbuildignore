@@ -21,3 +21,5 @@ data-raw/
 ^tests/testthat/_problems$
 ^src/.*\.(o|so|dll)$
 ^src-not-compiled$
+^vignettes/articles$
+^README_files$

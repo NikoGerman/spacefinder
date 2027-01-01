@@ -38,6 +38,7 @@
 #'   with three or more hyperparameters, otherwise `NULL` shows all values.
 #' @param ... For `plot()`, the arguments of `autoplot()`. Otherwise ignored.
 #' @return A `ggplot` object. `plot()` returns it invisibly.
+#' @seealso [summary.LearnerSubspace] for the region in words.
 #' @name autoplot.LearnerSubspace
 #' @examples
 #' task <- as_task_subspace(

@@ -72,3 +72,6 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
   ggplot2::autoplot(learner, task = task) + ggplot2::labs(title = "SVM")
 }
 }
+\seealso{
+\link{summary.LearnerSubspace} for the region in words.
+}

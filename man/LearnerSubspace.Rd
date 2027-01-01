@@ -21,7 +21,8 @@ hyperparameter can depend on another.
 \itemize{
 \item \code{top_frac}: how many configurations count as good. With 0.1, the best 10\%
 of every past task are used to find the region, and the rest is ignored. The
-default is 0.1.
+default is 0.1. If many configurations of a task share the best result, all of
+them are used.
 \item \code{max_outlier_frac}: how many of these good configurations the region may
 leave out. Good results sometimes turn up in odd places, by luck or because
 one task is unusual, and a region that must cover all of them becomes much
@@ -135,9 +136,10 @@ again after changing the setting.
 \strong{Does it help?} It was measured on real tuning runs, on 162 pairs of an algorithm
 and a data set, each time without using the data set for learning.
 
-With 5 random configurations, \code{"top_runs"} was better than \code{"uniform"} on about 80\% of
-them, with 20 on 77 to 82\%, depending on the shape. Decision trees gained most. For
-the elastic net (glmnet) there was no gain, but hardly any loss either.
+With 5 random configurations, \code{"top_runs"} was better than \code{"uniform"} on 80 to 83\% of
+them, with 20 on 77 to 81\%, depending on the shape. For a box, the elastic net
+(glmnet) was the only one of the seven algorithms without a gain, and lost hardly
+anything.
 
 Use \code{\link[=tune_subspace]{tune_subspace()}} with \code{density = c("uniform", "top_runs")} to compare both on your
 own past tasks.
@@ -200,7 +202,10 @@ learner$train(task)
 plot(learner$as_design(500), pch = 16, cex = 0.5)
 }
 \seealso{
-\code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data.
+\code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=resample_subspace]{resample_subspace()}} and
+\code{\link[=tune_subspace]{tune_subspace()}} to check and choose, \link{summary.LearnerSubspace},
+\link{coef.LearnerSubspace} and \link{autoplot.LearnerSubspace} to look at a region.
+\code{vignette("get-started", package = "spacefinder")} shows the first steps.
 }
 \section{Active bindings}{
   \if{html}{\out{<div class="r6-active-bindings">}}

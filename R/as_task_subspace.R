@@ -48,6 +48,7 @@
 #' @return A [TaskSubspace].
 #' @seealso [TaskSubspace] for the methods and fields of the result,
 #'   [LearnerSubspaceBox] to learn a region from it.
+#'   `vignette("get-started", package = "spacefinder")` shows the first steps.
 #' @export
 #' @examples
 #' task <- as_task_subspace(

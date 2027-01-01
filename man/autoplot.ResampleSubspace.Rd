@@ -63,3 +63,6 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
   plot(tuned, type = "coverage")
 }
 }
+\seealso{
+\code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}}, which give the results.
+}

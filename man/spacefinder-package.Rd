@@ -25,6 +25,9 @@ other ways to use a region.
 \code{plot()} shows it, see \link{autoplot.LearnerSubspace} and
 \link{autoplot.ResampleSubspace}.
 
+To start, see \code{vignette("get-started", package = "spacefinder")} and
+\code{vignette("choose-a-region", package = "spacefinder")}.
+
 The data sets \link{svm_runs} (real) and \link{benchmark_data} (simulated) are included
 for examples.
 }

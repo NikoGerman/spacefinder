@@ -58,4 +58,8 @@ Kühn, D., Probst, P., Thomas, J. and Bischl, B. (2018). Automatic
 exploration of machine learning experiments on OpenML.
 \doi{10.48550/arXiv.1806.10961}
 }
+\seealso{
+\code{\link[=as_task_subspace]{as_task_subspace()}} to use these runs, \link{benchmark_data} for
+simulated ones.
+}
 \keyword{datasets}

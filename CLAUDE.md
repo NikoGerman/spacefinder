@@ -17,7 +17,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 10 Validation
 - [x] 11 Densities
 - [x] 12 Methods and plots
-- [ ] 13 Documentation
+- [x] 13 Documentation
 - [ ] 14 0.9.0 release candidate
 - [ ] 15 1.0.0 on CRAN
 
@@ -58,6 +58,7 @@ Rules:
 
 - `x`: paradox internal scale (log scale stays log). `u`: `x` normalised to [0,1]^p by the task's `ParamSet` bounds. `z = A u + b`: canonical space.
 - Fit in `u`, never in raw units.
+- Top runs: ties at the cut-off are kept or left out together, whichever comes closer to `top_frac`; the best result always stays.
 - Box, Parallelotope: `||z||_inf <= 1`. Ellipsoid: `||z||_2 <= 1`. Never apply box logic to the ellipsoid.
 - Inverse `u = A^-1 (z - b)`, centre `-A^-1 b`.
 - Parallelotope: `A = P V'`, V orthogonal, P symmetric positive definite. Fit P on `u V` for V in original, PCA and ellipsoid axes, then turn the best V; keep the frame with the smallest unclipped volume `2^p / det(P)`. A is not symmetric, and the shape is not a rectangle in general.

@@ -127,5 +127,7 @@ summary(res)
 head(res$results)
 }
 \seealso{
-\code{\link[=tune_subspace]{tune_subspace()}} to choose between shapes and settings.
+\code{\link[=tune_subspace]{tune_subspace()}} to choose between shapes and settings,
+\link{autoplot.ResampleSubspace} to plot the result.
+\code{vignette("choose-a-region", package = "spacefinder")} explains how to read it.
 }

@@ -83,7 +83,9 @@
 #'   with fewer than 6 tasks), `share_gain` (share of tasks with a gain above 0),
 #'   mean `coverage` and `volume`, and `n_no_estimate` (tasks without a regret
 #'   or gain of their own).
-#' @seealso [tune_subspace()] to choose between shapes and settings.
+#' @seealso [tune_subspace()] to choose between shapes and settings,
+#'   [autoplot.ResampleSubspace] to plot the result.
+#'   `vignette("choose-a-region", package = "spacefinder")` explains how to read it.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -201,6 +203,8 @@ print.ResampleSubspace <- function(x, ...) {
 #'   which makes the full search space look better than it is.
 #' * Very small regions look worse than they are, see [resample_subspace()].
 #'
+#' @seealso [resample_subspace()] for the check behind it,
+#'   [autoplot.ResampleSubspace] to plot the result.
 #' @inheritParams resample_subspace
 #' @param learners A learner or a list of learners, for example to compare
 #'   shapes. The names of the list appear in the column `shape`; without names,

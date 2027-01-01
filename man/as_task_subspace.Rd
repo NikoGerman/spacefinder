@@ -154,4 +154,5 @@ if (requireNamespace("bbotk", quietly = TRUE)) {
 \seealso{
 \link{TaskSubspace} for the methods and fields of the result,
 \link{LearnerSubspaceBox} to learn a region from it.
+\code{vignette("get-started", package = "spacefinder")} shows the first steps.
 }

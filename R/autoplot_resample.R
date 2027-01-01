@@ -20,6 +20,7 @@
 #' @param type (`character(1)`) `"gain"` or `"coverage"`.
 #' @param ... For `plot()`, the arguments of `autoplot()`. Otherwise ignored.
 #' @return A `ggplot` object. `plot()` returns it invisibly.
+#' @seealso [resample_subspace()] and [tune_subspace()], which give the results.
 #' @name autoplot.ResampleSubspace
 #' @examples
 #' task <- as_task_subspace(

@@ -50,4 +50,7 @@ adam <- benchmark_data[benchmark_data$optimizer == "Adam", ]
 plot(max_depth ~ learning_rate, data = adam, log = "x", pch = 16,
   col = ifelse(adam$good, "black", "grey80"))
 }
+\seealso{
+\link{svm_runs} for real results.
+}
 \keyword{datasets}

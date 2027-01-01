@@ -31,6 +31,7 @@
 #' and a few runs far from the good area look as good as the best by chance.
 #' These last ones are outliers that a region should not cover.
 #'
+#' @seealso [svm_runs] for real results.
 #' @source Simulated for this package by `data-raw/benchmark_data.R` in the
 #'   source repository.
 #'
@@ -66,6 +67,8 @@
 #' About 13 percent of the values of `auc` are below 0.5, which is worse than
 #' guessing. On a few data sets, such as `madelon`, no configuration does well.
 #'
+#' @seealso [as_task_subspace()] to use these runs, [benchmark_data] for
+#'   simulated ones.
 #' @source Results shared on OpenML by the authors of the bot and free to use
 #'   under the CC BY licence (<https://www.openml.org/cite>). Extracted from
 #'   <https://github.com/ja-thomas/OMLbots>, changed only by selecting rows and

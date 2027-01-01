@@ -193,14 +193,14 @@ What this says:
 
 These numbers come from a prototype with fixed settings and no confidence intervals.
 
-**Study with the package (iteration 10).** `data-raw/validation.R`, results per data set in `data-raw/validation.csv.gz`: 85 data sets, each left out once, all shapes, `top_frac` 0.05, 0.1 and 0.2, six outlier shares, 5 to 50 random configurations.
+**Study with the package (iteration 10).** `data-raw/validation.R`, results per data set in `data-raw/validation.csv.gz`: 85 data sets, each left out once, all shapes, `top_frac` 0.05, 0.1 and 0.2, six outlier shares, 5 to 50 random configurations. Repeated in iteration 13 with the new rule for ties; no conclusion changed.
 
 Gain of a Box with the defaults (`top_frac` = 0.1, `max_outlier_frac` = 0.1): median regret and median gain with a 95% interval.
 
 | Algorithm (data sets) | `n_evals` | Full space | In the region | Gain | Data sets with a gain |
 |---|---|---|---|---|---|
-| SVM radial (26) | 5 | 0.28 | 0.17 | 0.090 (0.061 to 0.126) | 92% |
-| | 20 | 0.056 | 0.039 | 0.019 (0.006 to 0.037) | 88% |
+| SVM radial (26) | 5 | 0.28 | 0.16 | 0.090 (0.061 to 0.131) | 88% |
+| | 20 | 0.056 | 0.038 | 0.019 (0.005 to 0.039) | 85% |
 | glmnet (37) | 5 | 0.091 | 0.009 | 0.076 (0.066 to 0.108) | 100% |
 | | 20 | 0.008 | 0.003 | 0.003 (0.002 to 0.006) | 89% |
 | XGBoost trees (22) | 5 | 0.28 | 0.14 | 0.128 (0.114 to 0.147) | 100% |
@@ -210,12 +210,12 @@ Mean regret by outlier share, averaged over algorithms and shapes, `top_frac` = 
 
 | `n_evals` | Full space | 0 | 0.05 | 0.1 | 0.2 | 0.3 | 0.4 |
 |---|---|---|---|---|---|---|---|
-| 5 | 0.240 | 0.182 | 0.139 | 0.135 | 0.132 | 0.126 | 0.132 |
-| 10 | 0.113 | 0.093 | 0.073 | 0.074 | 0.081 | 0.085 | 0.095 |
-| 20 | 0.060 | 0.051 | 0.040 | 0.043 | 0.055 | 0.065 | 0.075 |
-| 50 | 0.028 | 0.023 | 0.019 | 0.022 | 0.037 | 0.052 | 0.063 |
+| 5 | 0.240 | 0.180 | 0.139 | 0.135 | 0.130 | 0.123 | 0.131 |
+| 10 | 0.113 | 0.093 | 0.073 | 0.075 | 0.081 | 0.082 | 0.094 |
+| 20 | 0.060 | 0.050 | 0.041 | 0.045 | 0.057 | 0.062 | 0.074 |
+| 50 | 0.028 | 0.023 | 0.019 | 0.025 | 0.041 | 0.050 | 0.062 |
 
-- **Why not more outliers?** With 0.2, 61 to 77% of the data sets do slightly better than with 0.1, but a few unusual ones lose their best area. From 20 configurations on, the mean is then close to or worse than searching the full space.
+- **Why not more outliers?** With 0.2, 60 to 80% of the data sets do slightly better than with 0.1, but a few unusual ones lose their best area. From 20 configurations on, the mean is then close to or worse than searching the full space.
 - **Why not fewer?** Between 0.05 and 0.1 there is no clear difference: 0.05 is a little worse on most data sets and a little safer on the unusual ones. 0 is clearly worse.
 - **`top_frac`:** 0.05 is slightly better than 0.1, and 0.2 is worse. 0.1 stays the default, because 5% of a small table is only a few runs.
 - **Shape:** still no clear difference; all intervals of the median include 0 or are within 0.001 of it.
@@ -226,14 +226,15 @@ Mean regret by outlier share, averaged over algorithms and shapes, `top_frac` = 
 | Algorithm (data sets) | `n_evals` | Full space | Even draws | `top_runs` | Even draws better than full space on |
 |---|---|---|---|---|---|
 | glmnet (37) | 5 / 20 | 0.151 / 0.017 | 0.037 / 0.011 | 0.038 / 0.012 | 100% / 92% |
-| SVM radial (26) | 5 / 20 | 0.272 / 0.067 | 0.205 / 0.060 | 0.177 / 0.057 | 92% / 92% |
+| SVM radial (26) | 5 / 20 | 0.272 / 0.067 | 0.209 / 0.068 | 0.179 / 0.063 | 88% / 88% |
 | XGBoost trees (22) | 5 / 20 | 0.297 / 0.096 | 0.165 / 0.059 | 0.146 / 0.051 | 100% / 100% |
 | SVM polynomial (26) | 5 / 20 | 0.327 / 0.087 | 0.305 / 0.092 | 0.254 / 0.083 | 81% / 88% |
-| Decision tree (33) | 5 / 20 | 0.607 / 0.375 | 0.516 / 0.301 | 0.365 / 0.169 | 100% / 100% |
-| Nearest neighbours (10) | 5 / 20 | 0.259 / 0.051 | 0.263 / 0.078 | 0.214 / 0.066 | 80% / 80% |
+| Decision tree (33) | 5 / 20 | 0.607 / 0.375 | 0.179 / 0.059 | 0.126 / 0.033 | 100% / 100% |
+| Nearest neighbours (10) | 5 / 20 | 0.259 / 0.051 | 0.263 / 0.078 | 0.213 / 0.065 | 80% / 80% |
 | Random forest (8) | 5 / 20 | 0.422 / 0.188 | 0.489 / 0.276 | 0.426 / 0.246 | 25% / 12% |
 
 - **`density = "top_runs"`** helps for every shape and is never clearly worse. It is not the default, because `$as_search_space()` cannot use it, and both should draw from the same distribution unless the user decides otherwise.
+- **Ties (iteration 13).** Until then, all rows equal to the last one kept counted as top runs. Trees with different settings are often the same tree, so 44% of their runs were "the best 10%", and the box covered 63% of the space. Now ties at the cut-off are kept or left out together, whichever comes closer to `top_frac`; the best result always stays. Box with 5 even draws: decision trees 0.516 to 0.179, volume 63 to 8%; the others except SVM radial change by 0.001 or less. SVM radial gets worse (0.205 to 0.209 with 5 configurations, 0.060 to 0.068 with 20, 0.030 to 0.040 with 50), because of one data set (`kc1`), whose best area the region misses under both rules. Without it: 0.180 to 0.180, 0.046 to 0.046 and 0.020 to 0.022. Measuring "closer" as a ratio instead gave 0.244 for decision trees and the same for the rest. The rule was changed after seeing the decision trees, so their gain is not an independent test. The table above uses the new rule; `density_study.csv.gz` and `density_check.csv.gz`, which decided about `top_runs`, were made with the old one.
 - **Regions do not always help.** For random forests and nearest neighbours the good areas differ between data sets. The region is then large (77 and 89% of the space) and still loses the best area of some data sets. The documentation must say so and point to `tune_subspace()`.
 - **A stricter default** (`top_frac` = `max_outlier_frac` = 0.05) looked slightly better in iteration 10. On the four new setups it is not (gain 0.000, -0.017 to 0.019 with 5 configurations; 0.005, -0.006 to 0.017 with 20). The defaults stay.
 
@@ -281,10 +282,11 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 - [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
 - [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
 - [ ] Every example under 5 s, no more than two cores, no `\dontrun`
-- [ ] Tests in CRAN mode under about a minute in total (50 to 60 s since the solver is in C), or move more to `skip_on_cran()`
+- [ ] Tests in CRAN mode: about 75 s on a slow two-core machine after iteration 13, no single test above 2.5 s. Move more to `skip_on_cran()` if CRAN complains
 - [ ] Suggested packages guarded with `requireNamespace()` in examples, tests and vignettes
 - [ ] `\value` in every exported Rd file
 - [ ] DESCRIPTION: Title in title case, method reference `Perrone et al. (2019) <doi:10.48550/arXiv.1909.12552>`, `URL` and `BugReports`
+- [ ] New website published (only then do the links in README and vignettes work), and the sentence about it removed from the README
 - [ ] `cran-comments.md`, `NEWS.md`, `inst/CITATION`, `urlchecker::url_check()`
 - [ ] Reread the CRAN policy on submission day
 

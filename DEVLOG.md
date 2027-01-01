@@ -574,3 +574,33 @@ and the plot shows a narrow ellipse along the diagonal.
 - Five deliberate bugs (such as swapped axes) passed all tests. The tests now compare the
   drawn data with the runs, the region and the results.
 - Long names are shortened and wrapped in strips; `summary()` warns about few top runs.
+
+## Iteration 13: documentation (1 January 2027)
+
+**Planned:** two short vignettes (get started; choose a region), website articles, a
+migration table, runnable examples, no `\dontrun`.
+
+**What happened:**
+
+- Vignettes "Get started" and "Choose a region", and the article "Move from 0.2.2" with a
+  table from old to new names.
+- Six more website articles: a complete example, own past runs, tuners, one region per
+  level, when a region helps, how it works.
+- Writing the complete example uncovered a weakness. Decision trees with different settings
+  are often the same tree, so with all ties kept, 44% of the runs counted as "the best 10%",
+  and the box covered 63% of the space; now it is 8%. Ties at the cut-off are now kept or left
+  out together, whichever comes closer to `top_frac`. Both studies were repeated: big gain
+  for decision trees, next to no change for the others, same defaults.
+- `summary()` no longer makes much of weak relations (below 0.2: "hardly related").
+- 20 slow tests are skipped on CRAN; the rest takes about 75 s here.
+- The website is now also built, but not published, for the branch `rewrite`.
+- The website has three article menus and a grouped reference index.
+- knitr and rmarkdown are new in Suggests, with `VignetteBuilder: knitr`.
+- README shortened, and its printed learner output renewed.
+- Help pages got links between related pages.
+- "Get started" cannot tune an SVM, because e1071 is not installed here. It shows that
+  code as not run and does a complete run with a decision tree.
+
+**Example:** tuning a decision tree on `sonar` with 15 random configurations gives a median
+AUC of 0.726 in the whole space and 0.753 in the learned box with `top_runs`. A hand-chosen log
+scale for `cp` gives 0.751 without past runs.

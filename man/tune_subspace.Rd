@@ -108,3 +108,7 @@ tuned <- tune_subspace(task, LearnerSubspaceBox$new(),
 tuned
 tuned$learner$as_search_space()
 }
+\seealso{
+\code{\link[=resample_subspace]{resample_subspace()}} for the check behind it,
+\link{autoplot.ResampleSubspace} to plot the result.
+}

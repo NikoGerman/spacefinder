@@ -17,6 +17,9 @@
 #' `plot()` shows it, see [autoplot.LearnerSubspace] and
 #' [autoplot.ResampleSubspace].
 #'
+#' To start, see `vignette("get-started", package = "spacefinder")` and
+#' `vignette("choose-a-region", package = "spacefinder")`.
+#'
 #' The data sets [svm_runs] (real) and [benchmark_data] (simulated) are included
 #' for examples.
 #'

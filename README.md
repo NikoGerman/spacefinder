@@ -16,7 +16,8 @@ al. (2019)](https://doi.org/10.48550/arXiv.1909.12552).
 ## Quick start
 
 `svm_runs` holds real tuning runs of a support vector machine on 28 data
-sets. Describe them, and learn where good configurations lie:
+sets (each is one **task**). Describe them, and learn a **region**: the
+part of the search space where the good configurations lie.
 
 ``` r
 library(spacefinder)
@@ -36,28 +37,23 @@ learner <- LearnerSubspaceEllipsoid$new(top_frac = 0.1, max_outlier_frac = 0.2)
 learner$train(task)
 learner
 #> <LearnerSubspaceEllipsoid>
-#> * Settings: top_frac = 0.1, max_outlier_frac = 0.2, min_width = 0.01
-#> * Trained on: 676 top configurations (153 outliers, 20% of the weight)
-#> * Share of the search space: 36%
+#> * Settings: top_frac = 0.1, max_outlier_frac = 0.2, min_width = 0.01, density = uniform, solver = auto
+#> * Trained on: 654 top configurations (144 outliers, 20% of the weight)
+#> * Share of the search space: 33%
 #> * Bounds (not every combination of values within them is in the region):
 #>  parameter    lower upper
-#>       cost    0.123  1024
-#>      gamma 0.000977   6.6
+#>       cost    0.148  1024
+#>      gamma 0.000977  3.76
 ```
 
-To see the region, with the past runs it was learned from (needs ggplot2):
+`plot(learner)` shows the region (needs ggplot2):
 
-``` r
-plot(learner)
-```
+![The learned region for cost and gamma: the top runs inside it are
+blue, those left out orange.](man/figures/README-region.png)
 
-![The learned region for cost and gamma: the top runs inside it are blue, those
-left out orange.](man/figures/README-region.png)
-
-`summary(learner)` describes the region in words, and `coef(learner)` returns the
-numbers behind it.
-
-Then tune on a new task inside this region. Any tuner works:
+`learner$as_search_space()` hands the region to any ‘mlr3’ tuner. This
+code tunes on a new data set. It needs the packages mlr3tuning,
+mlr3learners and e1071.
 
 ``` r
 library(mlr3learners)
@@ -75,26 +71,32 @@ tnr("random_search")$optimize(instance)
 instance$result_x_domain
 ```
 
-This part needs the packages mlr3tuning, mlr3learners and e1071.
-`LearnerSubspaceBox` learns a simple range for each hyperparameter instead, and
-`LearnerSubspaceParallelotope` a tilted box. For hyperband, first configurations and more, see the help page
-`?LearnerSubspace`.
+Guides: [Get
+started](https://nikogerman.github.io/spacefinder/articles/get-started.html),
+[Choose a
+region](https://nikogerman.github.io/spacefinder/articles/choose-a-region.html)
+and [all articles](https://nikogerman.github.io/spacefinder/articles/).
+The website shows them once this version is published there. Until then,
+read their source [on
+GitHub](https://github.com/NikoGerman/spacefinder/tree/rewrite/vignettes).
 
 ## When does it help?
 
-A region helps if good configurations lie in a similar place on most tasks, and if you
-can only try a few configurations. In tests on real data with five random
-configurations, a learned box beat the whole search space on 92 to 100% of the data
-sets for support vector machines with a radial kernel, XGBoost, the elastic net and
-decision trees. For random forests it was usually worse, because their best settings
-differ between data sets. `resample_subspace()` tells you which case yours is.
+A region helps if good configurations lie in a similar place on most
+tasks, and if you can only try a few configurations. In tests on real
+data with five random configurations, a learned box beat the whole
+search space on 88 to 100% of the data sets for support vector machines
+with a radial kernel, XGBoost, the elastic net and decision trees. For
+random forests it was usually worse, because their best settings differ
+between data sets. `resample_subspace()` tells you which case yours is.
 
 ## From mlr3 archives
 
-If you tune with 'mlr3', there is no table to build. Tune some past tasks, import
-the results, learn a region and search only there on a new task:
+If you tune with ‘mlr3’, there is no table to build. Tune some past
+tasks, import the results, learn a region and search only there on a new
+task:
 
-```r
+``` r
 library(spacefinder)
 library(mlr3tuning)
 space <- paradox::ps(cp = paradox::p_dbl(1e-4, 0.1, logscale = TRUE),
@@ -109,14 +111,15 @@ learner <- LearnerSubspaceBox$new(top_frac = 0.2)$train(as_task_subspace(past))
 tune_tree("sonar", learner$as_search_space(), 10)
 ```
 
-A tuning instance, its archive and a trained `AutoTuner` all work. To learn from
-later rounds inside a learned region as well, also give the original search space:
-`as_task_subspace(..., param_set = space)`.
+A tuning instance, its archive and a trained `AutoTuner` all work. To
+learn from later rounds inside a learned region as well, also give the
+original search space: `as_task_subspace(..., param_set = space)`.
 
 ## Status
 
 The package is being rewritten towards version 1.0.0, so details may
-still change. See [NEWS.md](NEWS.md) for changes.
+still change. See [NEWS.md](NEWS.md). Coming from 0.2.2? See [Move from
+0.2.2](https://nikogerman.github.io/spacefinder/articles/migration.html).
 
 ## Installation
 
@@ -130,28 +133,22 @@ install.packages(
 )
 ```
 
-Part of the package is written in C. If it cannot be compiled, a message says so and
-the package uses a slower version in R instead. This needs no action on a Mac or on
-Linux. It works with `install.packages()` as above, but not with remotes, pak or
-devtools, which stop if there is no compiler.
+Part of the package is written in C. If it cannot be compiled, a message
+says so and the package uses a slower version in R instead. This needs
+no action on a Mac or on Linux. It works with `install.packages()` as
+above, but not with remotes, pak or devtools, which stop if there is no
+compiler.
 
-On Windows without [Rtools](https://cran.r-project.org/bin/windows/Rtools/), or if R
-stops with "make: not found", add this to the second call:
+On Windows without
+[Rtools](https://cran.r-project.org/bin/windows/Rtools/), or if R stops
+with “make: not found”, add this to the second call:
 `INSTALL_opts = c("--no-configure", "--no-libs")`.
 
 ## Old version
 
 The previous implementation remains available from the tag
-`v0.2.2-legacy`:
-
-``` r
-# install.packages("pak")
-pak::pak("NikoGerman/spacefinder@v0.2.2-legacy")
-```
-
-**Warning:** the old version does not work properly with the rewritten
-CVXR (1.8 and later; tested with 1.9.3). Most of its functions fail
-there, so it needs an older CVXR.
+`v0.2.2-legacy`, see [Move from
+0.2.2](https://nikogerman.github.io/spacefinder/articles/migration.html).
 
 ## License
 

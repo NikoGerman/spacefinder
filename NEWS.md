@@ -9,6 +9,17 @@ Start of a rewrite towards 1.0.0.
   The new API replaces them.
 * R 4.3.0 or later is now required.
 
+## Documentation
+
+* Two vignettes, "Get started" and "Choose a region", seven website articles (a
+  complete example, own past runs, tuners, one region per level, when a region helps, how
+  it works, moving from 0.2.2), and a grouped reference index on the website.
+
+## Changes to the results
+
+* `top_frac`: many equal results at the cut-off no longer all count as top runs. They are
+  kept or left out together, whichever comes closer to `top_frac`.
+
 ## New features
 
 * Plots with `plot()` or `ggplot2::autoplot()` (package ggplot2, suggested): a
@@ -50,7 +61,7 @@ Start of a rewrite towards 1.0.0.
 * `TaskSubspace` and `as_task_subspace()` hold past tuning runs with their
   search space and an explicit `direction`, so minimised measures work.
   Tasks (`task_col`) and a categorical column (`by`) are optional.
-* `$top()` returns the best configurations of each task, keeping ties, with
+* `$top()` returns the best configurations of each task, with
   weights that give every task the same total within each value of `by`.
 * `benchmark_data` is new: simulated runs on ten tasks with known good areas and
   a few misleading runs. The column `good` holds the truth.

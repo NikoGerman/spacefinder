@@ -104,7 +104,8 @@ hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 \seealso{
 \link{LearnerSubspaceBox} for the simpler shape,
 \link{LearnerSubspaceParallelotope} for a tilted box, \code{\link[=as_task_subspace]{as_task_subspace()}} to
-prepare the data.
+prepare the data, \code{\link[=resample_subspace]{resample_subspace()}} to check the region.
+\code{vignette("choose-a-region", package = "spacefinder")} compares the shapes.
 }
 \section{Super class}{
 \code{\link[spacefinder:LearnerSubspace]{LearnerSubspace}} -> \code{LearnerSubspaceEllipsoid}

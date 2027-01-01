@@ -18,7 +18,8 @@
 #'
 #' * `top_frac`: how many configurations count as good. With 0.1, the best 10%
 #'   of every past task are used to find the region, and the rest is ignored. The
-#'   default is 0.1.
+#'   default is 0.1. If many configurations of a task share the best result, all of
+#'   them are used.
 #' * `max_outlier_frac`: how many of these good configurations the region may
 #'   leave out. Good results sometimes turn up in odd places, by luck or because
 #'   one task is unusual, and a region that must cover all of them becomes much
@@ -129,9 +130,10 @@
 #' **Does it help?** It was measured on real tuning runs, on 162 pairs of an algorithm
 #' and a data set, each time without using the data set for learning.
 #'
-#' With 5 random configurations, `"top_runs"` was better than `"uniform"` on about 80% of
-#' them, with 20 on 77 to 82%, depending on the shape. Decision trees gained most. For
-#' the elastic net (glmnet) there was no gain, but hardly any loss either.
+#' With 5 random configurations, `"top_runs"` was better than `"uniform"` on 80 to 83% of
+#' them, with 20 on 77 to 81%, depending on the shape. For a box, the elastic net
+#' (glmnet) was the only one of the seven algorithms without a gain, and lost hardly
+#' anything.
 #'
 #' Use [tune_subspace()] with `density = c("uniform", "top_runs")` to compare both on your
 #' own past tasks.
@@ -173,7 +175,10 @@
 #'
 #' `other <- learner` gives the same learner a second name, so training one also
 #' changes the other. Use `learner$clone(deep = TRUE)` for an independent copy.
-#' @seealso [as_task_subspace()] to prepare the data.
+#' @seealso [as_task_subspace()] to prepare the data, [resample_subspace()] and
+#'   [tune_subspace()] to check and choose, [summary.LearnerSubspace],
+#'   [coef.LearnerSubspace] and [autoplot.LearnerSubspace] to look at a region.
+#'   `vignette("get-started", package = "spacefinder")` shows the first steps.
 #' @examples
 #' # the common interface, shown with a box
 #' learner <- LearnerSubspaceBox$new(top_frac = 0.05)

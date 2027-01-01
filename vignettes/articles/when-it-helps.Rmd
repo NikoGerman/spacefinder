@@ -1,0 +1,218 @@
+---
+title: "When does a region help?"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+```
+
+Not always. This page shows the results of a study on real tuning runs, where regions
+helped a lot, a little, or did harm.
+
+## The study
+
+The runs come from the OpenML Random Bot (Kühn et al., 2018): randomly drawn
+configurations of several algorithms on many data sets. A **pair** means one algorithm
+on one data set. For each pair, the data set was left out, a region was learned from the
+other data sets of the same algorithm, and the region was then checked on the data set
+that was left out. The results are in the file `density_result.csv.gz` in the folder
+[`data-raw`](https://github.com/NikoGerman/spacefinder/tree/main/data-raw) of the package
+repository, next to the script that made them. Download it to run this page yourself.
+
+**Regret** measures how far you stay behind. Take `n` random past runs of the left-out
+data set and keep the best. Regret is the gap between that and the best known result,
+divided by the gap between the best and the median result. 0 means "as good as the best
+known", 1 means "no better than a typical configuration". Lower is better. The number
+is computed exactly, not simulated.
+
+```{r, message = FALSE}
+library(data.table)
+library(ggplot2)
+
+study <- as.data.table(read.csv("../../data-raw/density_result.csv.gz"))
+# if no run of a data set lies in the region, count it as "no gain"
+study[is.na(regret), regret := regret_full]
+# data sets on which tuning hardly matters have no regret at all
+study <- study[!is.na(regret_full)]
+
+names_of <- c(glmnet = "elastic net", svm = "SVM, radial", svm_poly = "SVM, polynomial",
+  xgboost = "XGBoost", rpart = "decision tree", kknn = "nearest neighbours",
+  ranger = "random forest")
+study[, algorithm := factor(names_of[algorithm], levels = names_of)]
+box <- study[shape == "Box"]
+```
+
+The page shows the **Box** learner with default settings. Volume and regret are for
+`r uniqueN(box[, paste(algorithm, task)])` pairs:
+
+```{r}
+knitr::kable(box[, .(data_sets = uniqueN(task), volume = mean(volume)), by = algorithm],
+  digits = 2)
+```
+
+`volume` is the mean share of the search space that the region covers.
+
+## Regret per algorithm
+
+Three ways to search are compared:
+
+* **whole space**: random configurations from the full search space,
+* **region**: random configurations from the learned region, spread evenly,
+* **region, top_runs**: the same region, with half of the draws close to past best runs
+  (`density = "top_runs"`).
+
+```{r, fig.height = 5.2, fig.alt = "Seven small line charts of mean regret against 5, 10, 20 and 50 configurations, one per algorithm. Lines for whole space, region and top_runs all fall. Region lines lie clearly below the whole space for XGBoost and decision tree at every number, and for elastic net and both SVMs only with few configurations. They lie above it for random forest and, from 10 configurations, nearest neighbours."}
+means <- box[, .(regret = mean(regret), whole = mean(regret_full)),
+  by = .(algorithm, density, n_evals)]
+lines <- rbind(
+  means[density == "uniform", .(algorithm, n_evals, how = "whole space", regret = whole)],
+  means[, .(algorithm, n_evals,
+    how = ifelse(density == "uniform", "region", "region, top_runs"), regret)])
+lines[, how := factor(how, c("region", "region, top_runs", "whole space"))]
+
+ggplot(lines, aes(factor(n_evals), regret, colour = how, group = how)) +
+  geom_line(linewidth = 0.8) + geom_point(size = 1.5) +
+  facet_wrap(~algorithm, ncol = 4) +
+  scale_colour_manual(values = c("#257de0", "#f47230", "#9a9a9a")) +
+  labs(x = "Number of configurations", y = "Mean regret (lower is better)", colour = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+    panel.grid.minor = element_blank(), panel.grid.major = element_line(colour = "#e6e6e6"),
+    text = element_text(colour = "#333333"), legend.position = "bottom")
+```
+
+The same numbers:
+
+```{r}
+tab <- dcast(means, algorithm + n_evals ~ density, value.var = c("whole", "regret"))
+knitr::kable(tab[, .(algorithm, n = n_evals, whole_space = whole_uniform,
+  region = regret_uniform, top_runs = regret_top_runs)], digits = 3)
+```
+
+What to read from this:
+
+* The gain is largest with few configurations. With many, random search in the whole
+  space catches up, except for the decision tree and XGBoost.
+* With 50 configurations, some algorithms are *worse* off in the region than in the
+  whole space. A region can cut off the best spot of a data set, and then no number of
+  tries finds it.
+* `top_runs` is not always better than even draws. Compare the two columns.
+
+## How many data sets improve?
+
+The share of data sets where the region has a lower regret than the whole space:
+
+```{r}
+share <- box[, .(better = mean(regret < regret_full)), by = .(algorithm, density, n_evals)]
+wide <- dcast(share[n_evals %in% c(5, 20)], algorithm ~ density + n_evals,
+  value.var = "better")
+knitr::kable(wide[, .(algorithm, `even, 5` = uniform_5, `even, 20` = uniform_20,
+  `top_runs, 5` = top_runs_5, `top_runs, 20` = top_runs_20)], digits = 2)
+```
+
+## A large region is a warning
+
+```{r, fig.alt = "Scatter plot of mean gain against volume of the region, one labelled point per algorithm, 5 configurations, even draws. Elastic net, both SVMs, XGBoost and decision tree have positive gain, the decision tree by far the most and with the smallest volume. Random forest, volume 0.77, is below zero and nearest neighbours, volume 0.89, is about zero."}
+per <- box[density == "uniform" & n_evals == 5,
+  .(volume = mean(volume), gain = mean(regret_full - regret)), by = algorithm]
+ggplot(per, aes(volume, gain)) +
+  geom_hline(yintercept = 0, colour = "#9a9a9a") +
+  geom_point(colour = "#257de0", size = 2.5) +
+  geom_text(aes(label = algorithm, vjust = ifelse(algorithm == "elastic net", 1.8, -0.8)),
+    colour = "#333333", size = 3.2) +
+  scale_x_continuous(limits = c(0, 1)) +
+  scale_y_continuous(expand = expansion(mult = 0.12)) +
+  labs(x = "Volume of the region (share of the search space)",
+    y = "Mean gain with 5 configurations") +
+  theme_minimal(base_size = 11) +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+    panel.grid.minor = element_blank(), panel.grid.major = element_line(colour = "#e6e6e6"),
+    text = element_text(colour = "#333333"))
+```
+
+The **gain** is the regret in the whole space minus the regret in the region. Above 0
+the region helped.
+
+When the past data sets disagree about where the good area is, the region must be large
+to cover them. It then saves little. There are only seven algorithms here, so treat the
+picture as a rule of thumb, not as a law. A small volume is no guarantee either.
+
+## The clear failures
+
+**Random forests and nearest neighbours.** Their good settings differ between data sets.
+With 20 even draws:
+
+```{r}
+knitr::kable(box[density == "uniform" & n_evals == 20 &
+  algorithm %in% c("random forest", "nearest neighbours"),
+  .(whole_space = mean(regret_full), region = mean(regret), volume = mean(volume),
+    data_sets_worse = sum(regret > regret_full), data_sets = .N), by = algorithm],
+  digits = 3)
+```
+
+**Single data sets.** Even for algorithms where regions help on average, some data sets
+lose a lot. The largest losses with 20 even draws:
+
+```{r}
+worst <- box[density == "uniform" & n_evals == 20][order(regret_full - regret)][1:8,
+  .(algorithm, data_set = task, whole_space = regret_full, region = regret, coverage)]
+knitr::kable(worst, digits = 2, row.names = FALSE)
+```
+
+`coverage` is the share of the data set's own best runs that lie in the region. For
+data sets such as kc1 or phoneme it is near 0: their best settings are outside the
+region that the other data sets point to.
+
+You do not know in advance whether your new data set is like that. If it matters, keep
+some evaluations for the whole space.
+
+## What this study cannot show
+
+* The past runs were **drawn at random**. Runs from Bayesian optimisation or by hand
+  crowd good areas. We have not measured how the results change then.
+* Nothing new was trained. "Searching" means picking among **runs that already exist**.
+* The measure is **AUC** only, on classification data sets.
+* Part of the design of `top_runs` was **chosen on the same data** (for three of the seven
+  algorithms). The same holds for the default of leaving out up to 10% of the best runs.
+  The numbers of elastic net, SVM (radial) and XGBoost are a little too good.
+* The rule for equal results at the 10% mark was **changed after seeing the decision
+  trees**, where such ties are common. Their large gain is partly due to this. SVM (radial)
+  became a little worse through it, because of a single data set (`kc1`). For the
+  other algorithms the rule hardly matters.
+* The data sets come from one collection. Yours may be different.
+
+## Will it help me?
+
+1. Do you have runs from several past tasks of the **same algorithm** and search space?
+   Without them there is nothing to learn from.
+2. Can you afford only **a few evaluations** (say 5 to 20)? With many, the gain shrinks
+   or turns into a loss.
+3. Is your algorithm one where the good area is similar across data sets? In this study:
+   elastic net, SVM (radial), XGBoost and decision trees. Random forests and nearest
+   neighbours were not.
+4. After training, look at `$volume`. Above about 0.75 is a warning sign.
+5. **Measure it** on your past tasks with `resample_subspace()`:
+
+```{r}
+library(spacefinder)
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = paradox::ps(cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)),
+  task_col = "task")
+set.seed(1)
+check <- resample_subspace(past, LearnerSubspaceBox$new(), folds = 4, n_evals = c(5, 20))
+summary(check)[, .(n_evals, mean_regret_full, mean_regret, median_gain, gain_lower,
+  gain_upper, share_gain)]
+```
+
+If the interval from `gain_lower` to `gain_upper` is above 0, the region helped for a
+typical data set. `share_gain` tells you for how many. To compare shapes and settings,
+use `tune_subspace()`.
+
+```{r, fig.height = 6, fig.alt = "One row per data set with two points: regret in the whole search space in grey and in the region in blue. Most blue points lie left of the grey ones, a few far to the right."}
+plot(check, n_evals = 5)
+```
+
+Next: [tune inside a region](tuners.html).

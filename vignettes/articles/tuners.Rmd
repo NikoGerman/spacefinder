@@ -1,0 +1,261 @@
+---
+title: "Tune inside a region"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+Once a region is learned, you hand it to a tuner. This page shows the ways to do that.
+
+## The region and a stand-in model
+
+We learn an **ellipsoid** (a tilted oval) from `svm_runs`, real runs of a support
+vector machine with the hyperparameters `cost` and `gamma`.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+library(bbotk)
+lgr::get_logger("mlr3")$set_threshold("warn")
+
+space <- ps(cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+learner <- LearnerSubspaceEllipsoid$new()$train(past)
+```
+
+To keep this page fast, we do not train models. A small made-up function stands in for
+"train the model and return the score". **Its numbers mean nothing.** With your own
+data you would use `ti()` from mlr3tuning with your task, learner and resampling, and
+pass the same search spaces, samplers and designs.
+
+```{r}
+score <- function(xs) {
+  y <- exp(-((log2(xs$cost) - 4)^2 + (log2(xs$gamma) + 5)^2) / 30)
+  list(auc = 0.5 + 0.5 * y)
+}
+# the values that the function receives, on their original scale (an mlr3 learner
+# knows this by itself)
+domain <- ps(cost = p_dbl(2^-10, 2^10), gamma = p_dbl(2^-10, 2^10))
+make_instance <- function(search_space, n) {
+  objective <- ObjectiveRFun$new(score, domain = domain,
+    codomain = ps(auc = p_dbl(tags = "maximize")))
+  oi(objective, search_space = search_space, terminator = trm("evals", n_evals = n))
+}
+```
+
+## Random search
+
+The **search space** is what the tuner sees. `$as_search_space()` gives one for the
+region:
+
+```{r}
+region_space <- learner$as_search_space()
+region_space
+```
+
+The tuner works with `z1` and `z2`, both from -1 to 1. Each pair is translated into a
+`cost` and a `gamma` inside the oval before it is evaluated. Any tuner can use it.
+
+```{r}
+instance <- make_instance(region_space, 20)
+opt("random_search")$optimize(instance)
+instance$result_x_domain
+evaluated <- as.data.table(instance$archive, unnest = "x_domain")
+head(evaluated[, .(z1, z2, x_domain_cost, x_domain_gamma, auc)], 3)
+all(learner$predict(data.frame(cost = evaluated$x_domain_cost,
+  gamma = evaluated$x_domain_gamma))$inside)
+```
+
+The archive keeps the real values in the columns `x_domain_...`.
+
+For an ellipsoid, random `z` values are not spread evenly over the oval. Some
+directions get more points. If this matters, use `$as_design()` (below), which draws
+evenly. A box does not have this effect: its search space is simply a narrower range
+for each hyperparameter.
+
+## Grid search
+
+A **grid search** tries every combination of a few values per hyperparameter:
+
+```{r}
+instance <- make_instance(region_space, 25)
+opt("grid_search", resolution = 5)$optimize(instance)
+grid <- as.data.table(instance$archive, unnest = "x_domain")
+inside <- learner$predict(data.frame(cost = grid$x_domain_cost,
+  gamma = grid$x_domain_gamma))$inside
+c(points = nrow(grid), inside = sum(inside))
+```
+
+The grid is a square in `z`, so many of its points lie on the edge of the region.
+
+## Draw from the region: `density = "top_runs"`
+
+`$as_design(n)` returns `n` configurations. The tuner `design_points` evaluates them.
+The result is a table on
+paradox's internal scale: for log scales it holds logarithms, which is what
+`design_points` expects. By default the configurations are spread **evenly** over the region. With `density = "top_runs"`,
+half of them lie close to the best past runs, and half are spread evenly.
+
+```{r}
+top <- LearnerSubspaceEllipsoid$new(density = "top_runs")$train(past)
+design <- top$as_design(20)
+instance <- make_instance(space, 20)
+opt("design_points", design = design)$optimize(instance)
+instance$result_x_domain
+```
+
+Note that the search space here is your own `space`, not the region.
+
+```{r, echo = FALSE, fig.height = 3.6, fig.alt = "Two panels of gamma against cost on log scales, 1000 blue points each inside the same tilted oval. Left, even draws: points fill the oval evenly. Right, top_runs: points are denser in part of the oval."}
+library(ggplot2)
+set.seed(2)
+# $as_design() returns logged values for log scales
+draws <- rbind(
+  data.table(kind = "uniform (default)", exp(learner$as_design(1000))),
+  data.table(kind = "top_runs", exp(top$as_design(1000))))
+draws$kind <- factor(draws$kind, c("uniform (default)", "top_runs"))
+ggplot(draws, aes(cost, gamma)) + geom_point(colour = "#257de0", size = 0.5, alpha = 0.5) +
+  facet_wrap(~kind) + scale_x_log10() + scale_y_log10() +
+  theme_minimal(base_size = 11) +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(colour = "#e6e6e6"),
+    text = element_text(colour = "#333333"))
+```
+
+Which outputs use the density?
+
+| Output | Uses `density`? |
+|---|---|
+| `$as_design()` | yes |
+| `$as_sampler()` | yes |
+| `$as_search_space()` | no, the tuner decides where to search |
+| `$as_param_set()` | no |
+
+If you ask for a search space from such a learner, a message says so:
+
+```{r}
+invisible(top$as_search_space())
+```
+
+## Hyperband
+
+**Hyperband** tries many configurations with a small **budget** (for example few
+training rounds) and gives only the best ones more. It draws its configurations with a
+**sampler**. Pass the sampler of the region. The budget stays in your own search space
+and is not part of the past runs.
+
+```{r, message = FALSE}
+library(mlr3hyperband)
+budget_space <- c(space, ps(rounds = p_int(1, 8, tags = "budget")))
+budget_score <- function(xs) list(auc = score(xs)$auc - 0.1 / xs$rounds)
+objective <- ObjectiveRFun$new(budget_score,
+  domain = c(domain, ps(rounds = p_int(1, 8, tags = "budget"))),
+  codomain = ps(auc = p_dbl(tags = "maximize")))
+instance <- oi(objective, search_space = budget_space, terminator = trm("none"))
+opt("hyperband", eta = 2, sampler = learner$as_sampler())$optimize(instance)
+runs <- as.data.table(instance$archive)
+runs[, .N, by = rounds][order(rounds)]
+```
+
+The values of a sampler are on paradox's internal scale (the logarithm for log
+scales). paradox converts them. Use a sampler only with a search space that has the same
+log scales.
+
+## Bayesian optimisation
+
+**Bayesian optimisation** fits a model to the results so far and uses it to choose the
+next configuration. There are two ways to combine it with a region.
+
+**Search only the region**, by giving it the region as its search space. **Or start
+from the region**: evaluate a few configurations from it first. The tuner then goes on
+in your whole `space` and can leave the region again.
+
+The default settings of mlr3mbo need the package DiceKriging. This code runs only if
+it is installed.
+
+```{r mbo, eval = requireNamespace("mlr3mbo", quietly = TRUE) && requireNamespace("DiceKriging", quietly = TRUE) && requireNamespace("rgenoud", quietly = TRUE) && requireNamespace("mlr3learners", quietly = TRUE)}
+library(mlr3mbo)
+
+# search only the region
+instance <- make_instance(region_space, 20)
+opt("mbo")$optimize(instance)
+instance$result_x_domain
+
+# start in the region, then search everywhere
+instance <- make_instance(space, 20)
+instance$eval_batch(top$as_design(10))
+opt("mbo")$optimize(instance)
+instance$result_x_domain
+```
+
+```{r, echo = FALSE, results = "asis"}
+if (!isTRUE(knitr::opts_chunk$get("eval")) || !requireNamespace("DiceKriging", quietly = TRUE)) {
+  cat("*The results are not shown here: DiceKriging was not installed when this page was built.*")
+}
+```
+
+For a tilted shape, `$as_design()` contains `cost` and `gamma`, not `z1` and `z2`. So it
+can start a search over `space`, as above, but not a search over `region_space`.
+(A box without a `by` column is the exception: both use the same names.)
+
+## Several rounds
+
+You can learn again from everything, including runs from inside the region. Give the
+original `space` as `param_set`. Without it, the next region could never be wider than
+the last one.
+
+```{r}
+instance <- make_instance(region_space, 30)
+opt("random_search")$optimize(instance)
+new_past <- as_task_subspace(list(new = instance), param_set = space)
+new_past
+```
+
+Here there is only one task. To mix new runs with old ones, make one table with the
+same columns and a task column:
+
+```{r}
+new_runs <- as.data.table(instance$archive, unnest = "x_domain")[,
+  .(task = "new", cost = x_domain_cost, gamma = x_domain_gamma, auc)]
+both <- rbind(as.data.table(svm_runs)[, .(task, cost, gamma, auc)], new_runs)
+next_learner <- LearnerSubspaceEllipsoid$new()$train(
+  as_task_subspace(both, target = "auc", direction = "maximize", param_set = space,
+    task_col = "task"))
+c(before = unname(learner$volume), after = unname(next_learner$volume))
+```
+
+(The new runs here come from the made-up function, so the change means nothing.)
+
+## What `$as_param_set()` loses
+
+`$as_param_set()` gives plain limits for each hyperparameter: the smallest box around
+the region.
+
+```{r}
+learner$as_param_set()
+learner$bounds
+```
+
+The `ParamSet` shows the limits of log-scale parameters as logarithms. `$bounds` shows
+the original values.
+
+For an ellipsoid or a parallelotope (a tilted box) the **shape is lost**. Many
+combinations inside these limits are not in the region:
+
+```{r}
+limits <- learner$bounds
+set.seed(3)
+draw <- function(i) exp(runif(10000, log(limits$lower[i]), log(limits$upper[i])))
+mean(learner$predict(data.frame(cost = draw(1), gamma = draw(2)))$inside)
+```
+
+That is the share of the limits that belongs to the region. Use `$as_search_space()` to
+keep the shape.

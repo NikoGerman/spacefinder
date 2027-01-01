@@ -70,7 +70,8 @@
 #' hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 #' @seealso [LearnerSubspaceBox] for the simpler shape,
 #'   [LearnerSubspaceParallelotope] for a tilted box, [as_task_subspace()] to
-#'   prepare the data.
+#'   prepare the data, [resample_subspace()] to check the region.
+#'   `vignette("choose-a-region", package = "spacefinder")` compares the shapes.
 #' @export
 #' @examples
 #' # 5228 real tuning runs of a support vector machine on 28 data sets

@@ -79,7 +79,9 @@
 #' See [LearnerSubspace] for more on the settings, the results and how to copy a
 #' learner. In spacefinder 0.2 a similar shape was called "Polygon".
 #' @seealso [LearnerSubspaceBox] and [LearnerSubspaceEllipsoid] for the other
-#'   shapes, [as_task_subspace()] to prepare the data.
+#'   shapes, [as_task_subspace()] to prepare the data, [resample_subspace()] to
+#'   check the region. `vignette("choose-a-region", package = "spacefinder")`
+#'   compares the shapes.
 #' @export
 #' @examples
 #' # simulated tuning runs in which a high learning rate needs a deeper tree
