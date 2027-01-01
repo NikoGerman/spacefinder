@@ -13,6 +13,10 @@
 #' [resample_subspace()] checks a region on tasks it has not seen, and
 #' [tune_subspace()] chooses the shape and the settings.
 #'
+#' `summary()` describes a learned region, `coef()` returns its numbers, and
+#' `plot()` shows it, see [autoplot.LearnerSubspace] and
+#' [autoplot.ResampleSubspace].
+#'
 #' The data sets [svm_runs] (real) and [benchmark_data] (simulated) are included
 #' for examples.
 #'

@@ -21,6 +21,10 @@ other ways to use a region.
 \code{\link[=resample_subspace]{resample_subspace()}} checks a region on tasks it has not seen, and
 \code{\link[=tune_subspace]{tune_subspace()}} chooses the shape and the settings.
 
+\code{summary()} describes a learned region, \code{coef()} returns its numbers, and
+\code{plot()} shows it, see \link{autoplot.LearnerSubspace} and
+\link{autoplot.ResampleSubspace}.
+
 The data sets \link{svm_runs} (real) and \link{benchmark_data} (simulated) are included
 for examples.
 }

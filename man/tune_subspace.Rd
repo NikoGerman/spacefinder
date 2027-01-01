@@ -55,6 +55,8 @@ its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{covera
 \code{volume}.
 \item \code{best}, its first row.
 \item \code{learner}, the best learner, trained on \strong{all} tasks and ready to use.
+\item \code{kinds}, the kind of region (\code{"Box"}, \code{"Ellipsoid"} or \code{"Parallelotope"}) of
+each name in the column \code{shape}.
 }
 }
 \description{

@@ -221,6 +221,8 @@ print.ResampleSubspace <- function(x, ...) {
 #'     `volume`.
 #'   * `best`, its first row.
 #'   * `learner`, the best learner, trained on **all** tasks and ready to use.
+#'   * `kinds`, the kind of region (`"Box"`, `"Ellipsoid"` or `"Parallelotope"`) of
+#'     each name in the column `shape`.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -317,7 +319,11 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   learner <- candidates[[ranked[1]]]$learner
   learner$train(task)
   structure(
-    list(results = results, best = results[1L, ], learner = learner),
+    list(
+      results = results, best = results[1L, ], learner = learner,
+      # the kind of region behind each name in `results$shape`, for the plots
+      kinds = vapply(learners, region_kind, character(1))
+    ),
     class = "TuneSubspace"
   )
 }
@@ -424,6 +430,8 @@ name_learners <- function(learners) {
   names(learners) <- make.unique(names, sep = " ")
   learners
 }
+
+region_kind <- function(learner) sub("^LearnerSubspace", "", class(learner)[1])
 
 untrained_copy <- function(learner) {
   copy <- learner$clone(deep = TRUE)

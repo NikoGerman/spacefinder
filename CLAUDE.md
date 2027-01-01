@@ -4,7 +4,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 
 ## Progress
 
-- [x] 0 Housekeeping (issue #16 is postponed until Niko is at a computer; needed before iteration 14)
+- [x] 0 Housekeeping
 - [x] 1 Scaffold and CI
 - [x] 2 Scaling layer
 - [x] 3 TaskSubspace
@@ -16,7 +16,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 9 Archive import
 - [x] 10 Validation
 - [x] 11 Densities
-- [ ] 12 Methods and plots
+- [x] 12 Methods and plots
 - [ ] 13 Documentation
 - [ ] 14 0.9.0 release candidate
 - [ ] 15 1.0.0 on CRAN

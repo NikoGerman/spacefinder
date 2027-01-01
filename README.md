@@ -45,6 +45,18 @@ learner
 #>      gamma 0.000977   6.6
 ```
 
+To see the region, with the past runs it was learned from (needs ggplot2):
+
+``` r
+plot(learner)
+```
+
+![The learned region for cost and gamma: the top runs inside it are blue, those
+left out orange.](man/figures/README-region.png)
+
+`summary(learner)` describes the region in words, and `coef(learner)` returns the
+numbers behind it.
+
 Then tune on a new task inside this region. Any tuner works:
 
 ``` r

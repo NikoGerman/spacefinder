@@ -539,3 +539,38 @@ themselves are used, so sampling never hangs.
 draws, 47% have a `cost` above 1 and a `gamma` between 1/256 and 1, against 35% of
 even draws. On data sets left out one at a time, the median regret of 5 configurations
 falls from 0.15 to 0.12 (whole search space: 0.26).
+
+## Iteration 12: methods and plots (1 January 2027)
+
+**Planned:** `summary()`, `coef()` and plots, with the same `coef` structure for all
+learners.
+
+**What happened:**
+
+- **`coef()`** gives `A`, `b` and the centre of each region as list columns, for every
+  shape alike. Help and tests compute membership by hand from them.
+- **`summary()`** adds the correlation of configurations spread evenly over the region,
+  in words. Training now also stores the top configurations and their number per level;
+  learners saved earlier still work.
+- **Plots** for learners, validation and tuning use ggplot2, which is only suggested.
+  With three or more hyperparameters each panel shows the exact shadow of the region on
+  two of them. Everything is drawn on the scale from 0 to 1 and labelled with the
+  original values, so log and linear axes can stand next to each other.
+- The points of the strip for one hyperparameter get heights from a fixed formula, not
+  from random numbers, so the user's random numbers stay as they are.
+
+**Example:** on `benchmark_data`, `summary()` of the ellipsoid says for SGD "learning_rate
+and max_depth: 0.86 (if learning_rate is higher, good values of max_depth are higher)",
+and the plot shows a narrow ellipse along the diagonal.
+
+**After the review** (no error in the calculations, but in the plots):
+
+- Rounded tick labels could repeat or be wrong for narrow ranges, and very large numbers
+  overlapped. Labels now get as many digits as needed.
+- Plots of one or two hyperparameters are drawn in original values, so own points can be
+  added. Panels of three or more keep the internal positions.
+- A shadow is now called a shadow in the legend, and the help says that it can be too
+  large where the region reaches beyond the bounds of a hidden hyperparameter.
+- Five deliberate bugs (such as swapped axes) passed all tests. The tests now compare the
+  drawn data with the runs, the region and the results.
+- Long names are shortened and wrapped in strips; `summary()` warns about few top runs.

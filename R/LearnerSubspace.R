@@ -255,7 +255,10 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
         param_set = param_set, spec = spec, by = task$by, levels = task$levels,
         settings = settings, regions = regions, outliers = outliers,
         volume = vapply(regions, region_volume, numeric(1)),
-        n_top = sum(lengths(outside))
+        n_top = sum(lengths(outside)),
+        # for `summary()` and the plots
+        n_top_level = lengths(outside, use.names = FALSE),
+        top = Map(function(top, out) list(u = top$u, out = unname(out)), tops, outside)
       )
       # only there if it is used
       model$kernels <- kernels
