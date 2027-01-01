@@ -65,7 +65,7 @@
 #' # Solver
 #'
 #' The calculation behind this learner exists twice in the package: in C, and in R
-#' for computers on which the C code cannot be compiled. R is 3 to 11 times slower.
+#' for computers on which the C code cannot be compiled. R is usually 3 to 13 times slower.
 #' Nothing needs to be done: if compiling fails during the installation, a message
 #' says so and the package uses R. The setting `solver` can change this:
 #'

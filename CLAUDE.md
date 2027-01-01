@@ -14,7 +14,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 7 Parallelotope
 - [x] 8 mlr3 outputs
 - [x] 9 Archive import
-- [ ] 10 Validation
+- [x] 10 Validation
 - [ ] 11 Densities
 - [ ] 12 Methods and plots
 - [ ] 13 Documentation
@@ -79,7 +79,7 @@ Rules:
 
 - No external solver and no `lambda`. CVXR is only a reference for checking results in scratch scripts (`psolve()`, `value()`, `status()`; Clarabel often fails with the minimum width constraint, SCS is slow and slightly infeasible).
 - Hard problem: `enclose_points()`, a barrier method for `shape = "ellipsoid"` or `"parallelotope"`. Always feasible, with the minimum width as `lambda_max(A) <= 2 / min_width`.
-- It exists twice: in C (`src/enclose_points.c`) and in R (`R/enclose_points_r.R`). If the problem changes, change both; the tests compare them. `configure` tries to compile, and if that fails it installs the package without `src/` and prints a message. `.onLoad()` in `R/zzz.R` loads the C code if it is there, so there is no `useDynLib()`. Users choose with the setting `solver` (`"auto"`, `"C"`, `"R"`).
+- It exists twice: in C (`src/enclose_points.c`) and in R (`R/enclose_points_r.R`). If the problem changes, change both; the tests compare them. `configure` tries to compile, and if that fails it installs the package without `src/` and prints a message (in a git checkout it stops instead, so that no files are touched). `.onLoad()` in `R/zzz.R` loads the C code if it is there, so there is no `useDynLib()`. Users choose with the setting `solver` (`"auto"`, `"C"`, `"R"`).
 - `devtools::load_all()` rebuilds the C code; `pkgbuild::clean_dll()` first if in doubt. For timings use an installed package, because `load_all()` compiles without optimisation.
 - Parallelotope: `enclose_in_frames()` solves in up to three frames, keeps the smallest, and `turn_frame()` turns its axes as long as the volume falls. Test with squares and cubes, not only with long rectangles.
 - Outliers: `trim_box()`, `trim_ellipsoid()`, `trim_parallelotope()` choose which points to leave out. They are local searches; the limit on the weight is never exceeded.

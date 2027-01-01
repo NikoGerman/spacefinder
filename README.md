@@ -102,24 +102,21 @@ still change. See [NEWS.md](NEWS.md) for changes.
 The new version is not on CRAN yet. Install it from GitHub:
 
 ``` r
-# install.packages("remotes")
-remotes::install_github("NikoGerman/spacefinder@rewrite")
-```
-
-Part of the package is written in C. On a Mac or on Linux, if it cannot be compiled, a
-message says so and the package uses a slower version in R instead. On Windows
-without [Rtools](https://cran.r-project.org/bin/windows/Rtools/), or if the program
-`make` is missing, leave the C code out yourself:
-
-``` r
+install.packages(c("checkmate", "data.table", "paradox", "R6"))
 install.packages(
   "https://github.com/NikoGerman/spacefinder/archive/refs/heads/rewrite.tar.gz",
-  repos = NULL, type = "source", INSTALL_opts = c("--no-configure", "--no-libs")
+  repos = NULL, type = "source"
 )
 ```
 
-This needs the packages checkmate, data.table, paradox and R6, which
-`install.packages()` does not add here by itself.
+Part of the package is written in C. If it cannot be compiled, a message says so and
+the package uses a slower version in R instead. This needs no action on a Mac or on
+Linux. It works with `install.packages()` as above, but not with remotes, pak or
+devtools, which stop if there is no compiler.
+
+On Windows without [Rtools](https://cran.r-project.org/bin/windows/Rtools/), or if R
+stops with "make: not found", add this to the second call:
+`INSTALL_opts = c("--no-configure", "--no-libs")`.
 
 ## Old version
 

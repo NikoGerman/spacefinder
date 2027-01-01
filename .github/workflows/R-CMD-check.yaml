@@ -77,7 +77,20 @@ jobs:
           echo "CC=/bin/false" >> ~/.R/Makevars
           echo "SPACEFINDER_WITHOUT_C=true" >> "$GITHUB_ENV"
 
+      # check-r-package refuses to start without a compiler
+      - name: Check without the C code
+        if: matrix.config.without-c
+        env:
+          _R_CHECK_CRAN_INCOMING_: false
+        run: |
+          R CMD build .
+          R CMD check --as-cran --no-manual spacefinder_*.tar.gz
+          cat spacefinder.Rcheck/00install.out
+          grep -q "could not be compiled" spacefinder.Rcheck/00install.out
+          tail -n 3 spacefinder.Rcheck/00check.log | grep -q "Status: OK"
+
       - uses: r-lib/actions/check-r-package@v2
+        if: ${{ !matrix.config.without-c }}
         with:
           upload-snapshots: true
           error-on: '"note"'

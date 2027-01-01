@@ -14,19 +14,40 @@ test -d src || exit 0
 : "${R_HOME:=`R RHOME`}"
 tmp=`mktemp -d 2>/dev/null` || exit 0
 trap 'rm -rf "$tmp"' 0
-cp src/*.c src/*.h "$tmp"
-if (cd "$tmp" && "${R_HOME}/bin/R" CMD SHLIB -o spacefinder_test.so *.c) > "$tmp/log" 2>&1; then
-  echo "The C compiler works. The fast solver is installed."
-else
-  tail -n 5 "$tmp/log"
-  echo "------------------------------------------------------------------------"
-  echo "The C code of spacefinder could not be compiled (see above), probably"
-  echo "because there is no C compiler. The package is installed without it and"
-  echo "uses its solver in R, which is slower. For the fast one, install a"
-  echo "compiler (macOS: xcode-select --install; Debian or Ubuntu: apt install"
-  echo "r-base-dev) and then the package again."
-  echo "------------------------------------------------------------------------"
-  rm -rf "$unused"
-  mv src "$unused"
+compile() {
+  (cd "$tmp" && "${R_HOME}/bin/R" CMD SHLIB -o test.so *.c) > "$tmp/log" 2>&1
+}
+
+echo "void spacefinder_probe(void) {}" > "$tmp/probe.c"
+if compile; then
+  compiler=yes
+  cp src/*.c src/*.h "$tmp"
+  if compile; then
+    echo "The C compiler works. The fast solver is installed."
+    exit 0
+  fi
 fi
+
+tail -n 5 "$tmp/log"
+echo "------------------------------------------------------------------------"
+if test -n "$compiler"; then
+  echo "The C code of spacefinder could not be compiled, although there is a C"
+  echo "compiler. Please report the error above at"
+  echo "https://github.com/NikoGerman/spacefinder/issues"
+else
+  echo "The C code of spacefinder could not be compiled, because no C compiler"
+  echo "works here. To get one: xcode-select --install (macOS) or"
+  echo "apt install r-base-dev (Debian, Ubuntu)."
+fi
+if test -e .git || test -e "$unused"; then
+  # the folder of a developer: do not touch the files
+  echo "Nothing was installed. To install without the C code, use the options"
+  echo "--no-configure --no-libs."
+  echo "------------------------------------------------------------------------"
+  exit 1
+fi
+echo "The package is installed without it and uses its solver in R, which is"
+echo "slower. For the fast one, install the package again with a compiler."
+echo "------------------------------------------------------------------------"
+mv src "$unused"
 exit 0

@@ -4,7 +4,9 @@
   dll <- tryCatch(library.dynam("spacefinder", pkgname, libname), error = function(e) {
     # `devtools::load_all()` leaves the library in src/, which an installed package
     # does not have
-    file <- file.path(libname, pkgname, "src", paste0("spacefinder", .Platform$dynlib.ext))
+    file <- file.path(
+      getNamespaceInfo(pkgname, "path"), "src", paste0("spacefinder", .Platform$dynlib.ext)
+    )
     if (file.exists(file)) dyn.load(file)
   })
   if (!is.null(dll)) {
@@ -24,9 +26,9 @@
 }
 
 .onUnload <- function(libpath) {
+  # With `devtools::load_all()` the first call does nothing, without an error. The old
+  # library must go, or changes of the C code would have no effect.
+  tryCatch(library.dynam.unload("spacefinder", libpath), error = function(e) NULL)
   dll <- getLoadedDLLs()[["spacefinder"]]
-  if (!is.null(dll)) {
-    tryCatch(library.dynam.unload("spacefinder", libpath),
-      error = function(e) dyn.unload(dll[["path"]]))
-  }
+  if (!is.null(dll)) dyn.unload(dll[["path"]])
 }
