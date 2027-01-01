@@ -163,7 +163,7 @@ tuner <- tnr("hyperband", sampler = learner$as_sampler())
 tuner$optimize(instance)
 }\if{html}{\out{</div>}}
 
-Bayesian optimization (needs the package mlr3mbo and, with its default settings,
+Bayesian optimisation (needs the package mlr3mbo and, with its default settings,
 mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 first. The tuner then starts from their results instead of its own first
 configurations. They count towards the limit of the terminator. Afterwards it
@@ -331,7 +331,7 @@ from the centre to the boundary.
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-as_search_space}{}}}
 \subsection{\code{LearnerSubspace$as_search_space()}}{
   The region as a search space for tuners, for example random search, grid
-search or Bayesian optimization. See the section "Tuning inside the
+search or Bayesian optimisation. See the section "Tuning inside the
 region".
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}

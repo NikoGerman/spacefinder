@@ -84,7 +84,7 @@ configurations of the other tasks are then picked more often. This takes longer 
 very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 
 This assumes that the past runs were spread over the search space more or less
-at random, as with random search or a grid. Runs from Bayesian optimization
+at random, as with random search or a grid. Runs from Bayesian optimisation
 crowd the good areas, which makes the full search space look better than it
 is.
 }

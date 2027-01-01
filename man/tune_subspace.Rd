@@ -86,7 +86,7 @@ printed output says so.
 \item Differences between settings are often smaller than their uncertainty. Look
 at the intervals of the gain.
 \item The calculation assumes that past runs were spread over the search space more
-or less at random. Runs from Bayesian optimization crowd the good areas,
+or less at random. Runs from Bayesian optimisation crowd the good areas,
 which makes the full search space look better than it is.
 \item Very small regions look worse than they are, see \code{\link[=resample_subspace]{resample_subspace()}}.
 }

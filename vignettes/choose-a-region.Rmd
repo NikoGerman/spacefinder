@@ -238,5 +238,5 @@ because it was picked for being the best.
 * **The good area has several separate parts.** One region also covers what lies between.
 
 The check assumes that the past runs were spread over the search space more or less at
-random. Runs from Bayesian optimization crowd the good areas. The whole search space
+random. Runs from Bayesian optimisation crowd the good areas. The whole search space
 then looks better than it is.

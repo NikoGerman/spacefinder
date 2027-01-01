@@ -32,7 +32,7 @@
 #' very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 #'
 #' This assumes that the past runs were spread over the search space more or less
-#' at random, as with random search or a grid. Runs from Bayesian optimization
+#' at random, as with random search or a grid. Runs from Bayesian optimisation
 #' crowd the good areas, which makes the full search space look better than it
 #' is.
 #'
@@ -199,7 +199,7 @@ print.ResampleSubspace <- function(x, ...) {
 #' * Differences between settings are often smaller than their uncertainty. Look
 #'   at the intervals of the gain.
 #' * The calculation assumes that past runs were spread over the search space more
-#'   or less at random. Runs from Bayesian optimization crowd the good areas,
+#'   or less at random. Runs from Bayesian optimisation crowd the good areas,
 #'   which makes the full search space look better than it is.
 #' * Very small regions look worse than they are, see [resample_subspace()].
 #'

@@ -159,7 +159,7 @@
 #' tuner$optimize(instance)
 #' ```
 #'
-#' Bayesian optimization (needs the package mlr3mbo and, with its default settings,
+#' Bayesian optimisation (needs the package mlr3mbo and, with its default settings,
 #' mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 #' first. The tuner then starts from their results instead of its own first
 #' configurations. They count towards the limit of the terminator. Afterwards it
@@ -311,7 +311,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
 
     #' @description
     #' The region as a search space for tuners, for example random search, grid
-    #' search or Bayesian optimization. See the section "Tuning inside the
+    #' search or Bayesian optimisation. See the section "Tuning inside the
     #' region".
     #' @param level (`character(1)` or `NULL`) A value of the `by` column, to get
     #'   the space for this value only, without the column itself. With `NULL`,
