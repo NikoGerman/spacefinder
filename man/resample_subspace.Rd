@@ -29,14 +29,14 @@ task. Several values can be given.}
 
 \item{object, x}{A result of \code{resample_subspace()}.}
 
-\item{...}{Ignored.}
+\item{...}{Must be empty for \code{summary()}; \code{print()} ignores it.}
 }
 \value{
 A \code{ResampleSubspace} object, a list with
 \itemize{
 \item \code{results}, a \code{data.table} with one row per held-out task, value of the
-\code{by} column (if there is one) and \code{n_evals}. Columns: \code{task}, the \code{by}
-column (called \code{level} if its name is already used here), \code{n_evals},
+\code{by} column (if there is one) and \code{n_evals}. Columns: \code{task}, \code{level} (the
+value of the \code{by} column as text, only if there is one), \code{n_evals},
 \code{regret}, \code{regret_full}, \code{gain}, \code{coverage} (share of the best
 configurations of the held-out task, as chosen by the learner's
 \code{top_frac}, that are inside the region), \code{volume} (size of the region as a
@@ -46,8 +46,8 @@ task, and those inside the region).
 \item \code{learner}, an untrained copy of the learner.
 }
 
-\code{summary()} returns a \code{data.table} with one row per \code{n_evals} (and value of
-\code{by}): the number of tasks (\code{n_tasks}, and \code{n_compared} without those on which
+\code{summary()} returns a \code{data.table} with one row per \code{n_evals} (and per
+\code{level}, if there is a \code{by} column): the number of tasks (\code{n_tasks}, and \code{n_compared} without those on which
 tuning hardly matters), median and mean of \code{regret} and \code{regret_full},
 the median \code{gain} with a 95\% interval (\code{gain_lower}, \code{gain_upper}; \code{NA}
 with fewer than 6 tasks), \code{share_gain} (share of tasks with a gain above 0),

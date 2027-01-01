@@ -46,7 +46,16 @@ region. With \code{"uniform"} (the default), they are spread evenly. With
 Every past task has the same influence, no matter how many runs it has. The
 outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
 whole tasks can be left out.
+}
 
+\section{Result tables}{
+\verb{$bounds}, \verb{$outliers}, \code{coef()} and \code{summary()} return tables. With a \code{by}
+column, the column \code{level} holds its value; without one there is no such column
+(\verb{$outliers} keeps the columns of your data). Later versions can add columns to
+these tables, so select columns by name, not by position.
+}
+
+\section{Scales}{
 Hyperparameters are compared on the scale of the search space: ranges are
 relative to the bounds, and parameters with \code{logscale = TRUE} are logged. The
 result therefore does not depend on units.
@@ -70,7 +79,7 @@ values, and the outlier limit applies to each region.
    Method \tab Use it for \cr
    \verb{$as_search_space()} \tab any tuner, as its \code{search_space} \cr
    \verb{$as_sampler()} \tab hyperband, as its \code{sampler} \cr
-   \verb{$as_design(n)} \tab trying a few configurations first, with the tuner \code{design_points} \cr
+   \verb{$as_design(n)$data} \tab trying a few configurations first, with the tuner \code{design_points} \cr
    \verb{$as_param_set()} \tab plain limits, for a report or another tool \cr
 }
 
@@ -112,7 +121,14 @@ their search space like this before training. Adding the prefix afterwards with
 \code{paradox::ps_union()} works only for a box without \code{by} column: for \code{z} values,
 paradox 1.0.1 adds the prefix twice.
 
-\strong{First configurations for a learned space.} \verb{$as_design()} contains
+\strong{Designs.} \verb{$as_design(n)} returns a \link[paradox:Design]{paradox::Design}, like
+\verb{$as_sampler()$sample(n)}. Its table \verb{$data} holds the scale that paradox uses
+internally, so logarithms for parameters with \code{logscale = TRUE}. This is what
+the tuner \code{design_points} and \code{instance$eval_batch()} expect.
+\verb{$transpose()} returns the configurations on their original scale, for example
+for \verb{$predict()}: \code{data.table::rbindlist(design$transpose())}.
+
+\strong{First configurations for a learned space.} A design contains
 hyperparameters, so it fits \verb{$as_search_space()} only for a box without \code{by}
 column. For the other cases, use
 \code{paradox::generate_design_random(space, n)$data}.
@@ -152,7 +168,7 @@ and \code{instance} a tuning instance with \code{search_space = space}.
 Random search: draw all configurations at once and evaluate them.
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3tuning)
-tuner <- tnr("design_points", design = learner$as_design(20))
+tuner <- tnr("design_points", design = learner$as_design(20)$data)
 tuner$optimize(instance)
 }\if{html}{\out{</div>}}
 
@@ -171,14 +187,23 @@ searches all of \code{space}, not only the region.
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3mbo)
 tuner <- tnr("mbo")
-instance$eval_batch(learner$as_design(10))
+instance$eval_batch(learner$as_design(10)$data)
 tuner$optimize(instance)
 }\if{html}{\out{</div>}}
 }
 
-\section{Copies}{
+\section{Copies and saving}{
 \code{other <- learner} gives the same learner a second name, so training one also
 changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy.
+
+Saving a learner with \code{saveRDS()} is meant for use with the same version of
+spacefinder. Keep the data or the task, so that you can train again. A learner
+that was trained with another version warns once. A search space from
+\verb{$as_search_space()} can be stored and used without spacefinder.
+
+A saved learner also contains past data: the rows of \verb{$outliers} with all
+columns, and the positions of all top runs. Share the search space instead if
+the data are confidential.
 }
 
 \examples{
@@ -200,7 +225,9 @@ task <- as_task_subspace(
   task_col = "task"
 )
 learner$train(task)
-plot(learner$as_design(500), pch = 16, cex = 0.5)
+design <- learner$as_design(500)
+values <- data.table::rbindlist(design$transpose())
+plot(values, log = "xy", pch = 16, cex = 0.5)
 }
 \seealso{
 \code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=resample_subspace]{resample_subspace()}} and
@@ -217,14 +244,16 @@ plot(learner$as_design(500), pch = 16, cex = 0.5)
     \item{\code{is_trained}}{(\code{logical(1)}) Has the learner been trained? Read-only.}
 
     \item{\code{bounds}}{(\code{data.table}) The smallest and largest value of each
-hyperparameter in the region, on the original scale. Columns:
+hyperparameter in the region, on the original scale, per level. One row
+per level and hyperparameter. Columns:
 \code{level} (the values of the \code{by} column as text, only if the task has
 one), \code{parameter}, \code{lower} and \code{upper}. Both limits belong to the region,
 also for integers. Only for a box do all combinations of values
 within the bounds belong to the region. Read-only.}
 
     \item{\code{volume}}{(\code{numeric()}) Size of the region as a share of the search
-space, between 0 and 1. With a \code{by} column, one named value per level.
+space, between 0 and 1, per level: with a \code{by} column one named value for
+each of its values.
 Read-only.}
 
     \item{\code{outliers}}{(\code{data.table}) The good configurations that the region
@@ -307,7 +336,9 @@ previous result. If it fails, the previous result is kept.
     \describe{
       \item{\code{newdata}}{(\code{data.frame}, \code{data.table} or \link{TaskSubspace}) One row per
 configuration and one column per hyperparameter, on the original scale
-(not logged). If the learner was trained with a \code{by} column, it is needed
+(not logged). A \link[paradox:Design]{paradox::Design} is not accepted; use
+\code{data.table::rbindlist(design$transpose())}. If the learner was trained with
+a \code{by} column, it is needed
 too, and its values must have occurred in training.}
     }
     \if{html}{\out{</div>}}
@@ -415,8 +446,7 @@ the original search space.
 \if{html}{\out{<a id="method-LearnerSubspace-as_design"></a>}}
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-as_design}{}}}
 \subsection{\code{LearnerSubspace$as_design()}}{
-  Random configurations from the region, to try first on a new task. They
-suit the tuner \code{design_points} together with your own search space. They are
+  Random configurations from the region, to try first on a new task. They are
 drawn as by \verb{$as_sampler()}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
@@ -432,15 +462,16 @@ drawn as by \verb{$as_sampler()}.
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    A \code{data.table} with \code{n} rows and one column per hyperparameter, plus
-the \code{by} column if there is one and \code{level} is \code{NULL}. \strong{Parameters with
-\code{logscale = TRUE} are logged}, as \code{design_points} expects. Your search
-space must therefore use the same names and log scales as the one the
-learner was trained with. A space with its own transformation, such as
-\code{trafo = function(x) 2^x}, does not fit and gives wrong values without an
-error. For values on the original scale, for example to use with
-\verb{$predict()}, use
-\code{data.table::rbindlist(learner$as_sampler()$sample(n)$transpose())}.
+    A \link[paradox:Design]{paradox::Design} with \code{n} configurations, as
+\verb{$as_sampler(level)$sample(n)} returns it. Its parameters are those of the
+original search space, plus the \code{by} column if there is one and \code{level} is
+\code{NULL}. \verb{$data} holds the configurations with \strong{logarithms for parameters
+with \code{logscale = TRUE}}, which is what the tuner \code{design_points} and
+\code{instance$eval_batch()} expect. Your search space must therefore use the
+same names and log scales as the one the learner was trained with. A space
+with its own transformation, such as \code{trafo = function(x) 2^x}, does not
+fit and gives wrong values without an error. \verb{$transpose()} returns the
+configurations on the original scale.
   }
 }
 

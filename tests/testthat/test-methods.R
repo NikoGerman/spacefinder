@@ -62,9 +62,9 @@ test_that("summary() correlations agree with an even sample of the region", {
 test_that("summary() counts per level and has no relations for a box", {
   for (learner in trained) {
     s <- summary(learner)
-    expect_identical(names(s$regions), c("level", "n_top", "n_outliers", "outlier_weight", "volume"))
-    expect_identical(sum(s$regions$n_top), learner_model(learner)$n_top)
-    expect_identical(sum(s$regions$n_outliers), nrow(learner$outliers))
+    expect_identical(names(s$size), c("level", "n_top", "n_outliers", "outlier_weight", "volume"))
+    expect_identical(sum(s$size$n_top), learner_model(learner)$n_top)
+    expect_identical(sum(s$size$n_outliers), nrow(learner$outliers))
     expect_identical(nrow(s$relations), if (s$learner == "LearnerSubspaceBox") 0L else 3L)
     expect_identical(names(s$relations), c("level", "parameter_1", "parameter_2", "correlation"))
   }
@@ -81,7 +81,7 @@ test_that("print() of a summary words weak relations, limits their number and wa
   expect_match(describe_relation("a", "b", 0.55), "are higher")
   s <- summary(trained$ellipsoid)
   s$relations <- s$relations[rep(1:3, 5), ]
-  s$regions$volume <- c(0.9, 0.1, 0.1)
+  s$size$volume <- c(0.9, 0.1, 0.1)
   text <- capture.output(print(s))
   expect_identical(sum(grepl("^  \\[", text)), 10L)
   expect_match(text, "resample_subspace", all = FALSE)
@@ -98,15 +98,75 @@ test_that("summary() says when a region rests on few configurations", {
   expect_false(any(grepl("uncertain", capture.output(print(summary(trained$box))))))
 })
 
-test_that("learners saved by older versions still work", {
-  old <- LearnerSubspaceBox$new()$train(benchmark_task())
-  old$.__enclos_env__$private$.model[c("n_top_level", "top")] <- NULL
-  expect_identical(summary(old)$regions$n_top, rep(NA_integer_, 3))
-  expect_output(print(summary(old)), "NA")
-  one <- LearnerSubspaceBox$new()$train(svm_task())
-  total <- learner_model(one)$n_top
-  one$.__enclos_env__$private$.model[c("n_top_level", "top")] <- NULL
-  expect_identical(summary(one)$regions$n_top, total)
+test_that("the column `level` is there in every table, or in none", {
+  for (learner in trained) {
+    s <- summary(learner)
+    for (table in list(coef(learner), learner$bounds, s$size, s$bounds, s$relations)) {
+      expect_identical(names(table)[1], "level")
+    }
+    expect_identical(nrow(merge(s$bounds, s$size, by = "level")), nrow(s$bounds))
+  }
+  for (learner in learners()) {
+    s <- summary(learner$train(svm_task()))
+    for (table in list(coef(learner), learner$bounds, s$size, s$bounds, s$relations)) {
+      expect_false("level" %in% names(table))
+    }
+    expect_output(print(s), "n_top")
+  }
+})
+
+test_that("predict() is the same as $predict()", {
+  new <- data.frame(learning_rate = c(0.01, 0.5), max_depth = c(5L, 19L), optimizer = "Adam")
+  for (learner in trained) {
+    expect_identical(predict(learner, new), learner$predict(new))
+    expect_identical(predict(learner, newdata = new), learner$predict(new))
+  }
+  expect_error(predict(trained$box, new, type = "x"), "Unused argument: `type`.", fixed = TRUE)
+})
+
+test_that("unused arguments are an error, except for print()", {
+  learner <- trained$box
+  expect_error(coef(learner, levels = "Adam"), "Unused argument: `levels`.", fixed = TRUE)
+  expect_error(summary(learner, levels = "Adam", x = 1), "Unused arguments: `levels`, `x`.",
+    fixed = TRUE)
+  expect_error(coef(learner, 1), "without a name")
+  # the argument is not evaluated
+  expect_error(summary(learner, a = stop("evaluated")), "Unused argument: `a`")
+  res <- resample_subspace(benchmark_task(), LearnerSubspaceBox$new(), folds = 2)
+  expect_error(summary(res, n_evals = 5), "Unused argument: `n_evals`")
+  expect_output(print(res, digits = 2), "ResampleSubspace")
+  expect_output(print(learner, digits = 2), "Bounds")
+  expect_output(print(summary(learner), digits = 2), "summary of")
+})
+
+test_that("a saved learner keeps no names of tasks without outliers", {
+  data <- data.table::copy(benchmark_data)
+  data$task <- factor(paste0("client_", data$task))
+  data$note <- factor("internal")
+  learner <- LearnerSubspaceBox$new(max_outlier_frac = 0)$train(benchmark_task(data))
+  expect_identical(nlevels(learner$outliers$task), 0L)
+  holds <- function(text) length(grepRaw(text, serialize(learner, NULL), fixed = TRUE)) > 0
+  expect_false(holds("client_"))
+  # the data of the task are not changed
+  expect_identical(nlevels(data$task), 10L)
+  some <- LearnerSubspaceBox$new()$train(benchmark_task(data))
+  expect_setequal(levels(some$outliers$task), as.character(some$outliers$task))
+})
+
+test_that("a learner trained with another version warns once", {
+  learner <- LearnerSubspaceBox$new()$train(svm_task())
+  expect_identical(learner_model(learner)$version, unname(getNamespaceVersion("spacefinder")))
+  expect_no_warning(learner$bounds)
+  learner$.__enclos_env__$private$.model$version <- "0.0.1"
+  expect_warning(learner$bounds, "trained with spacefinder 0.0.1.*train it again")
+  expect_no_warning(coef(learner))
+  expect_no_warning(learner$as_design(2))
+  # again after saving and reading, which stands for a new session
+  file <- withr::local_tempfile()
+  saveRDS(learner, file)
+  loaded <- readRDS(file)
+  expect_warning(summary(loaded), "0.0.1")
+  expect_no_warning(loaded$volume)
 })
 
 test_that("coef() and summary() need a trained learner", {

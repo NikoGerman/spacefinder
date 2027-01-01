@@ -82,8 +82,8 @@ says so and the package uses R. The setting \code{solver} can change this:
 Both solve the same problem equally well. If configurations may be left out, they
 sometimes choose different ones, so the regions can differ a little.
 
-See \link{LearnerSubspace} for more on the settings, the results and how to copy a
-learner. In spacefinder 0.2 a similar shape was called "Polygon".
+See \link{LearnerSubspace} for more on the settings, the results and how to copy and
+save a learner. In spacefinder 0.2 a similar shape was called "Polygon".
 }
 
 \examples{
@@ -150,8 +150,8 @@ compares the shapes.
   top_frac = 0.1,
   max_outlier_frac = 0.1,
   min_width = 0.01,
-  solver = "auto",
-  density = "uniform"
+  density = "uniform",
+  solver = "auto"
 )}
     \if{html}{\out{</div>}}
   }
@@ -165,11 +165,11 @@ configurations that the parallelotope may leave out, between 0 (none) and
 0.5.}
       \item{\code{min_width}}{(\code{numeric(1)}) Smallest width of the parallelotope in every
 direction, as a share of the range of a hyperparameter, between 1e-4 and 1.}
-      \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
-"Solver".}
       \item{\code{density}}{(\code{character(1)}) How \verb{$as_sampler()} and \verb{$as_design()} draw:
 \code{"uniform"} (evenly) or \code{"top_runs"} (half of the configurations close to
 past top runs). See the section "Density" of \link{LearnerSubspace}.}
+      \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
+"Solver".}
     }
     \if{html}{\out{</div>}}
   }

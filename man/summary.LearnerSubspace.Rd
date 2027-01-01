@@ -12,7 +12,7 @@
 \arguments{
 \item{object}{A trained \link{LearnerSubspace}.}
 
-\item{...}{Ignored.}
+\item{...}{Must be empty for \code{summary()}; \code{print()} ignores it.}
 
 \item{x}{A result of \code{summary()}.}
 }
@@ -21,14 +21,16 @@ A \code{summary.LearnerSubspace} object, a list with
 \itemize{
 \item \code{learner}: the class of the learner,
 \item \code{settings}: the settings used in training,
-\item \code{regions}: a \code{data.table} with the columns \code{level} (\code{NA} without \code{by}
-column), \code{n_top}, \code{n_outliers}, \code{outlier_weight} and \code{volume}. For a learner
-trained with an older version, \code{n_top} is \code{NA} if there are several levels,
+\item \code{size}: a \code{data.table} with one row per level and the columns \code{level},
+\code{n_top}, \code{n_outliers}, \code{outlier_weight} and \code{volume},
 \item \code{bounds}: as the field \verb{$bounds} of the learner,
 \item \code{relations}: a \code{data.table} with the columns \code{level}, \code{parameter_1},
 \code{parameter_2} and \code{correlation}, without rows for a box or a single
 hyperparameter.
 }
+
+The column \code{level} holds the value of the \code{by} column. It is absent in all
+tables if the task has none.
 }
 \description{
 Size of the region, how many top configurations it was learned from, its bounds

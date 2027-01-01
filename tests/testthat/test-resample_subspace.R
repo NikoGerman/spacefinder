@@ -153,11 +153,11 @@ test_that("each value of `by` is evaluated, also one that training did not have"
   task <- peak_task(data = rbind(data, extra), by = "kind")
   res <- resample_subspace(task, box())
   rows <- res$results
-  expect_identical(rows$kind, c("a", "b", "a", "a"))
+  expect_identical(rows$level, c("a", "b", "a", "a"))
   expect_true(all(is.na(unlist(rows[2, c("regret", "gain", "coverage", "volume", "n_inside")]))))
   expect_false(is.na(rows$regret_full[2]))
   sum <- summary(res)
-  expect_identical(sum$kind, c("a", "b"))
+  expect_identical(sum$level, c("a", "b"))
   expect_identical(sum$n_tasks, c(3L, 1L))
   expect_identical(sum$median_gain[2], 0)
   # each task counts once
@@ -186,12 +186,12 @@ test_that("tune_subspace picks the best combination and trains it on all tasks",
     top_frac = c(0.1, 0.3), max_outlier_frac = c(0, 0.2), n_evals = 3)
   results <- tuned$results
   expect_identical(nrow(results), 8L)
-  expect_setequal(results$shape, c("Box", "wide"))
+  expect_setequal(results$learner, c("Box", "wide"))
   expect_false(is.unsorted(results$mean_regret))
   expect_identical(tuned$best, results[1, ])
   best <- tuned$learner
   expect_identical(best$param_set$values$top_frac, tuned$best$top_frac)
-  expect_identical(best$param_set$values$min_width, if (tuned$best$shape == "wide") 0.5 else 0.01)
+  expect_identical(best$param_set$values$min_width, if (tuned$best$learner == "wide") 0.5 else 0.01)
   manual <- summary(resample_subspace(task, best, n_evals = 3))
   expect_equal(tuned$best$mean_regret, manual$mean_regret)
   expect_equal(tuned$best$median_gain, manual$median_gain)
@@ -209,7 +209,7 @@ test_that("ties go to the larger volume, then to the first", {
   learners <- list(first = box(), wide = box(min_width = 0.2), again = box(min_width = 0.2))
   tuned <- tune_subspace(task, learners)
   expect_identical(tuned$results$mean_regret, c(0, 0, 0))
-  expect_identical(tuned$results$shape, c("wide", "again", "first"))
+  expect_identical(tuned$results$learner, c("wide", "again", "first"))
   expect_identical(names(name_learners(list(box(), box()))), c("Box", "Box 1"))
 })
 
@@ -238,7 +238,7 @@ test_that("all shapes can be compared", {
     param_set = paradox::ps(x = paradox::p_dbl(0, 1), z = paradox::p_dbl(0, 1)))
   shapes <- list(box(), LearnerSubspaceEllipsoid$new(), LearnerSubspaceParallelotope$new())
   tuned <- tune_subspace(task, shapes)
-  expect_setequal(tuned$results$shape, c("Box", "Ellipsoid", "Parallelotope"))
+  expect_setequal(tuned$results$learner, c("Box", "Ellipsoid", "Parallelotope"))
   expect_true(all(tuned$results$median_gain > 0))
 })
 
@@ -257,10 +257,36 @@ test_that("the output says if the winner brings no clear benefit", {
   expect_output(print(few), "Too few tasks")
 })
 
-test_that("a `by` column with the name of a summary column is renamed", {
+test_that("the value of `by` is in the column `level`, which is absent without `by`", {
   data <- peaks(c(0.2, 0.3, 0.4))
   data$n_tasks <- rep(c("a", "b"), length.out = nrow(data))
   res <- resample_subspace(peak_task(data = data, by = "n_tasks"), box())
-  expect_identical(names(res$results)[2], "level")
+  expect_identical(names(res$results)[1:3], c("task", "level", "n_evals"))
+  expect_identical(names(summary(res))[1:2], c("level", "n_evals"))
   expect_identical(anyDuplicated(names(summary(res))), 0L)
+  expect_identical(summary(res)$level, c("a", "b"))
+  none <- resample_subspace(peak_task(data = data), box())
+  expect_false("level" %in% c(names(none$results), names(summary(none))))
+  tuned <- tune_subspace(peak_task(data = data, by = "n_tasks"), box())
+  expect_false("level" %in% names(tuned$results))
+})
+
+test_that("tune_subspace has labels, shapes and records how it was run", {
+  task <- peak_task(c(0.2, 0.25, 0.3, 0.35))
+  learners <- list(narrow = box(), LearnerSubspaceEllipsoid$new(),
+    tilted = LearnerSubspaceParallelotope$new())
+  tuned <- withr::with_seed(1, tune_subspace(task, learners, folds = 2, n_evals = 3))
+  results <- tuned$results
+  expect_identical(names(results)[1:2], c("learner", "shape"))
+  expect_true("mean_regret_full" %in% names(results))
+  expect_false("regret_full" %in% names(results))
+  expect_identical(
+    results$shape[match(c("narrow", "Ellipsoid", "tilted"), results$learner)],
+    c("box", "ellipsoid", "parallelotope")
+  )
+  expect_identical(coef(tuned$learner)$shape[1], tuned$best$shape)
+  expect_identical(tuned$n_evals, 3L)
+  expect_identical(names(tuned$folds), task$task_names)
+  expect_null(tuned$kinds)
+  expect_output(print(tuned), "n_evals = 3")
 })

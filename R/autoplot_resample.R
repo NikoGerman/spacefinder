@@ -18,7 +18,8 @@
 #' @param n_evals (`integer()` or `NULL`) Which numbers of evaluations to show,
 #'   each in its own panel. With `NULL`, all of the results.
 #' @param type (`character(1)`) `"gain"` or `"coverage"`.
-#' @param ... For `plot()`, the arguments of `autoplot()`. Otherwise ignored.
+#' @param ... For `plot()`, the arguments of `autoplot()`. For `autoplot()`, must
+#'   be empty.
 #' @return A `ggplot` object. `plot()` returns it invisibly.
 #' @seealso [resample_subspace()] and [tune_subspace()], which give the results.
 #' @name autoplot.ResampleSubspace
@@ -47,6 +48,7 @@ NULL
 #' @rdname autoplot.ResampleSubspace
 #' @exportS3Method ggplot2::autoplot
 autoplot.ResampleSubspace <- function(object, n_evals = NULL, ...) {
+  check_unused(...)
   need_ggplot2()
   results <- object$results
   available <- sort(unique(results$n_evals))
@@ -57,8 +59,7 @@ autoplot.ResampleSubspace <- function(object, n_evals = NULL, ...) {
   }
   rows <- results$n_evals %in% n_evals
   results <- results[rows, ]
-  # the column of `by` stands between `task` and `n_evals`
-  by <- setdiff(names(results), c(result_columns, "task"))
+  by <- !is.null(results$level)
   known <- !is.na(results$gain)
   missing_tasks <- length(unique(results$task[!known]))
   data <- data.frame(
@@ -67,7 +68,7 @@ autoplot.ResampleSubspace <- function(object, n_evals = NULL, ...) {
     evals = factor(results$n_evals, sort(unique(n_evals)),
       paste(sort(unique(n_evals)), ifelse(sort(unique(n_evals)) == 1, "evaluation", "evaluations")))
   )
-  if (length(by) > 0) data$level <- results[[by]]
+  if (by) data$level <- results$level
   data <- data[known, ]
   if (nrow(data) == 0) {
     stop("No task has an estimate, so there is nothing to plot.", call. = FALSE)
@@ -105,11 +106,11 @@ autoplot.ResampleSubspace <- function(object, n_evals = NULL, ...) {
       caption = if (missing_tasks > 0) {
         paste0(
           missing_tasks, if (missing_tasks == 1) " task" else " tasks",
-          " without an estimate", if (length(by) > 0) " (for some values)", " not shown."
+          " without an estimate", if (by) " (for some values)", " not shown."
         )
       }
     )
-  if (length(by) > 0) {
+  if (by) {
     plot + ggplot2::facet_grid(rows = ggplot2::vars(.data$level), cols = ggplot2::vars(.data$evals),
       scales = "free_y", space = "free_y",
       labeller = ggplot2::labeller(level = wrap_names))
@@ -127,12 +128,13 @@ plot.ResampleSubspace <- function(x, ...) {
 #' @rdname autoplot.ResampleSubspace
 #' @exportS3Method ggplot2::autoplot
 autoplot.TuneSubspace <- function(object, type = c("gain", "coverage"), ...) {
+  check_unused(...)
   need_ggplot2()
   if (identical(type, c("gain", "coverage"))) type <- "gain"
   if (!checkmate::test_choice(type, c("gain", "coverage"))) {
     stop("`type` must be \"gain\" or \"coverage\".", call. = FALSE)
   }
-  if (type == "gain") plot_gain(object$results) else plot_coverage(object)
+  if (type == "gain") plot_gain(object$results) else plot_coverage(object$results)
 }
 
 #' @rdname autoplot.ResampleSubspace
@@ -141,9 +143,9 @@ plot.TuneSubspace <- function(x, ...) {
   show_plot(x, ...)
 }
 
-# "Box, top_frac 0.1, outliers 0.2", with the settings that vary
+# "Box, top_frac 0.1, outliers 0.2": the label of the learner and the settings that vary
 combination_labels <- function(results) {
-  labels <- results$shape
+  labels <- results$learner
   words <- c(top_frac = "top_frac", max_outlier_frac = "outliers", density = "density")
   for (column in names(words)) {
     if (length(unique(results[[column]])) > 1) {
@@ -187,24 +189,13 @@ plot_gain <- function(results) {
     )
 }
 
-plot_coverage <- function(object) {
-  results <- object$results
-  # results of older versions have no `kinds`
-  kind <- if (!is.null(object$kinds)) {
-    unname(object$kinds[results$shape])
-  } else {
-    sub(" .*", "", results$shape)
-  }
-  known <- c(Box = "blue", Ellipsoid = "orange", Parallelotope = "aqua")
-  other <- setdiff(unique(kind), names(known))
-  kinds <- c(names(known), other)
-  colours <- stats::setNames(
-    c(unname(plot_colours[known]), rep(plot_colours[["grey"]], length(other))), kinds
-  )
-  shapes <- stats::setNames(c(16, 17, 15, rep(18, length(other))), kinds)
+plot_coverage <- function(results) {
+  kinds <- c("Box", "Ellipsoid", "Parallelotope")
+  colours <- stats::setNames(unname(plot_colours[c("blue", "orange", "aqua")]), kinds)
+  shapes <- stats::setNames(c(16, 17, 15), kinds)
   data <- data.frame(
     volume = 100 * results$volume, coverage = 100 * results$coverage,
-    kind = factor(kind, kinds)
+    kind = factor(results$shape, tolower(kinds), kinds)
   )
   best <- data[1, ]
   ggplot2::ggplot(data, ggplot2::aes(x = .data$volume, y = .data$coverage)) +

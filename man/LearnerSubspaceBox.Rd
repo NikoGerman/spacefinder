@@ -25,8 +25,8 @@ has, so the share of rows left out can differ from \code{max_outlier_frac}.
 Limits of integer hyperparameters are whole numbers, and both belong to the
 box.
 
-See \link{LearnerSubspace} for more on the settings, the results and how to copy a
-learner.
+See \link{LearnerSubspace} for more on the settings, the results and how to copy and
+save a learner.
 }
 \examples{
 # 5228 real tuning runs of a support vector machine on 28 data sets

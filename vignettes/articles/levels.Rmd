@@ -120,7 +120,7 @@ few <- benchmark_data[, .SD[sample(.N, 10)], by = .(task, optimizer)]
 few_task <- as_task_subspace(few, target = "auc", direction = "maximize",
   param_set = space, task_col = "task", by = "optimizer")
 small <- LearnerSubspaceEllipsoid$new()$train(few_task)
-summary(small)$regions[, .(level, n_top, n_outliers, volume)]
+summary(small)$size[, .(level, n_top, n_outliers, volume)]
 ```
 
 With 10 runs per task and level, only one run per task counts as good. The good areas

@@ -56,7 +56,7 @@ region_sampler <- function(model, level = NULL) {
 
 region_design <- function(model, n, level = NULL) {
   n <- checkmate::assert_count(n, positive = TRUE, coerce = TRUE)
-  region_sampler(model, level)$sample(n)$data
+  region_sampler(model, level)$sample(n)
 }
 
 # position of `level` among the regions, or NULL if none was given

@@ -31,6 +31,7 @@ learner_with <- function(regions, param_set = mixed_space(), by = NULL) {
     param_set = param_set, spec = scaling_spec(param_set), by = by,
     levels = if (!is.null(by)) names(regions),
     settings = learner$param_set$values, regions = regions, outliers = outliers,
+    version = package_version_loaded(),
     volume = rep(NA_real_, length(regions)), n_top = 1L
   )
   learner
@@ -164,14 +165,55 @@ test_that("the sampler is uniform in the region and on the internal scale", {
   }
 })
 
-test_that("a design is a table on the internal scale", {
+test_that("a design is a paradox Design, as the sampler returns it", {
   learner <- learner_with(list(hand_made()$ellipsoid))
   design <- withr::with_seed(6, learner$as_design(7))
-  expect_s3_class(design, "data.table")
-  expect_identical(dim(design), c(7L, 4L))
-  expect_true(mixed_space()$check_dt(design))
-  expect_identical(design, withr::with_seed(6, learner$as_sampler()$sample(7)$data))
+  expect_s3_class(design, "Design")
+  expect_identical(dim(design$data), c(7L, 4L))
+  expect_true(mixed_space()$check_dt(design$data))
+  expect_identical(design$data, withr::with_seed(6, learner$as_sampler()$sample(7)$data))
+  expect_error(learner$predict(design), "data.table::rbindlist(design$transpose())", fixed = TRUE)
+  expect_error(predict(learner, design), "transpose")
   expect_error(learner$as_design(0), "'n'")
+})
+
+test_that("every row of a transposed design is inside the region", {
+  # With integers, a tilted shape can lose a point by decoding (see "Integers" in
+  # ?LearnerSubspace), so its spaces here have none
+  spaces <- list(
+    box = space(),
+    tilted = paradox::ps(
+      learning_rate = paradox::p_dbl(1e-5, 1, logscale = TRUE),
+      max_depth = paradox::p_dbl(1, 20, logscale = TRUE)
+    )
+  )
+  classes <- list(LearnerSubspaceBox, LearnerSubspaceEllipsoid, LearnerSubspaceParallelotope)
+  for (Learner in classes) {
+    for (by in list("optimizer", NULL)) {
+      shape_space <- spaces[[if (identical(Learner, LearnerSubspaceBox)) "box" else "tilted"]]
+      task <- as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
+        param_set = shape_space, task_col = "task", by = by)
+      for (density in c("uniform", "top_runs")) {
+        learner <- Learner$new(density = density)$train(task)
+        design <- withr::with_seed(12, learner$as_design(200))
+        values <- data.table::rbindlist(design$transpose())
+        expect_identical(nrow(values), 200L)
+        expect_true(all(learner$predict(values)$inside))
+        expect_true(all(values$learning_rate <= 1))
+      }
+    }
+  }
+  # a box with log-scale integers
+  param_set <- paradox::ps(
+    learning_rate = paradox::p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth = paradox::p_int(1, 20, logscale = TRUE)
+  )
+  task <- as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
+    param_set = param_set, by = "optimizer")
+  learner <- LearnerSubspaceBox$new()$train(task)
+  values <- data.table::rbindlist(withr::with_seed(13, learner$as_design(200))$transpose())
+  expect_type(values$max_depth, "integer")
+  expect_true(all(learner$predict(values)$inside))
 })
 
 test_that("with `by`, the level chooses the region", {
@@ -197,7 +239,7 @@ test_that("with `by`, the level chooses the region", {
       rows <- which(learner$bounds$level == level)
       bounds <- learner$bounds[rows, ]
       expect_equal(learner$as_param_set(level)$upper[["max_depth"]], bounds$upper[2])
-      expect_named(learner$as_design(2, level), c("learning_rate", "max_depth"))
+      expect_named(learner$as_design(2, level)$data, c("learning_rate", "max_depth"))
     }
     drawn <- withr::with_seed(7, learner$as_sampler()$sample(120))
     expect_true(all(table(drawn$data$optimizer) > 20))
@@ -214,7 +256,7 @@ test_that("a logical `by` column stays logical", {
   learner <- LearnerSubspaceBox$new(top_frac = 1, max_outlier_frac = 0)$train(task)
   expect_equal(learner$as_search_space()$trafo(list(flag = "TRUE", z1 = -1)),
     list(flag = TRUE, x = 0.05))
-  design <- withr::with_seed(8, learner$as_design(50))
+  design <- withr::with_seed(8, learner$as_design(50))$data
   expect_type(design$flag, "logical")
   expect_identical(design$flag, design$x < 0.4)
   expect_identical(learner$as_param_set(TRUE)$upper[["x"]], 0.25)
@@ -309,7 +351,7 @@ test_that("random search, grid search and first configurations run in the region
     optimizer <- bbotk::opt("grid_search", resolution = 3, batch_size = 9)
     grid <- run_bbotk(optimizer, learner$as_search_space("RMSprop"), plain, 100)
     expect_identical(nrow(grid), 9L)
-    design <- learner$as_design(6)
+    design <- learner$as_design(6)$data
     first <- bbotk::opt("design_points", design = design, batch_size = 6)
     tried <- run_bbotk(first, c(optimizers, space()), domain, 6)
     expect_equal(tried[, names(design), with = FALSE], design)

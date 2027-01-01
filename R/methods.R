@@ -18,9 +18,10 @@
 #' configurations outside the bounds of the search space as inside.
 #'
 #' @param object A trained [LearnerSubspace].
-#' @param ... Ignored.
+#' @param ... Must be empty.
 #' @seealso [summary.LearnerSubspace] for the same region in words.
-#' @return A `data.table` with one row per region and the columns
+#' @return A `data.table` with one row per part of a region. Today every level has
+#'   one part; later versions may learn several. The columns are
 #'   * `level`: value of the `by` column (only if the task has one),
 #'   * `shape`: `"box"`, `"parallelotope"` or `"ellipsoid"`,
 #'   * `A`: list column of matrices with rows `z1`, `z2`, ... and one column per
@@ -51,6 +52,7 @@
 #' # and with the learner
 #' learner$predict(data.frame(cost = 1, gamma = 0.01))$inside
 coef.LearnerSubspace <- function(object, ...) {
+  check_unused(...)
   model <- learner_model(object)
   ids <- model$spec$ids
   z <- paste0("z", seq_along(ids))
@@ -89,17 +91,19 @@ coef.LearnerSubspace <- function(object, ...) {
 #' @param x A result of `summary()`.
 #' @seealso [autoplot.LearnerSubspace] to see the region, [coef.LearnerSubspace]
 #'   for its numbers.
-#' @param ... Ignored.
+#' @param ... Must be empty for `summary()`; `print()` ignores it.
 #' @return A `summary.LearnerSubspace` object, a list with
 #'   * `learner`: the class of the learner,
 #'   * `settings`: the settings used in training,
-#'   * `regions`: a `data.table` with the columns `level` (`NA` without `by`
-#'     column), `n_top`, `n_outliers`, `outlier_weight` and `volume`. For a learner
-#'     trained with an older version, `n_top` is `NA` if there are several levels,
+#'   * `size`: a `data.table` with one row per level and the columns `level`,
+#'     `n_top`, `n_outliers`, `outlier_weight` and `volume`,
 #'   * `bounds`: as the field `$bounds` of the learner,
 #'   * `relations`: a `data.table` with the columns `level`, `parameter_1`,
 #'     `parameter_2` and `correlation`, without rows for a box or a single
 #'     hyperparameter.
+#'
+#'   The column `level` holds the value of the `by` column. It is absent in all
+#'   tables if the task has none.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -115,40 +119,36 @@ coef.LearnerSubspace <- function(object, ...) {
 #' learner <- LearnerSubspaceEllipsoid$new()$train(task)
 #' summary(learner)
 summary.LearnerSubspace <- function(object, ...) {
+  check_unused(...)
   model <- learner_model(object)
   n <- length(model$regions)
-  levels <- if (is.null(model$by)) NA_character_ else model$levels
   outliers <- model$outliers
   of_outlier <- if (is.null(model$by)) {
     rep(1L, nrow(outliers))
   } else {
     match(as.character(outliers[[model$by]]), model$levels)
   }
-  # learners from older versions only know the total
-  n_top <- if (!is.null(model$n_top_level)) {
-    model$n_top_level
-  } else if (n == 1) {
-    model$n_top
-  } else {
-    rep(NA_integer_, n)
-  }
-  regions <- data.table::data.table(
-    level = levels,
-    n_top = as.integer(n_top),
+  size <- data.table::data.table(
+    n_top = model$n_top_level,
     n_outliers = tabulate(of_outlier, n),
     outlier_weight = vapply(seq_len(n), function(i) sum(outliers$.weight[of_outlier == i]), numeric(1)),
     volume = unname(model$volume)
   )
-  relations <- data.table::rbindlist(c(
-    list(data.table::data.table(
-      level = character(), parameter_1 = character(), parameter_2 = character(),
-      correlation = numeric()
-    )),
-    Map(region_relations, model$regions, levels)
-  ))
+  none <- data.table::data.table(
+    parameter_1 = character(), parameter_2 = character(), correlation = numeric()
+  )
+  relations <- lapply(model$regions, region_relations)
+  if (!is.null(model$by)) {
+    size <- cbind(data.table::data.table(level = model$levels), size)
+    none <- cbind(data.table::data.table(level = character()), none)
+    relations <- Map(function(table, level) {
+      if (!is.null(table)) cbind(data.table::data.table(level = level), table)
+    }, relations, model$levels)
+  }
+  relations <- data.table::rbindlist(c(list(none), relations))
   structure(
     list(
-      learner = class(object)[1], settings = model$settings, regions = regions,
+      learner = class(object)[1], settings = model$settings, size = size,
       bounds = object$bounds, relations = relations
     ),
     class = "summary.LearnerSubspace"
@@ -157,7 +157,7 @@ summary.LearnerSubspace <- function(object, ...) {
 
 # Correlations of points spread evenly over a region: their covariance is
 # proportional to B B' with B = A^-1, for ellipsoids and parallelotopes alike
-region_relations <- function(region, level) {
+region_relations <- function(region) {
   p <- length(region$ids)
   if (region$shape == "box" || p < 2) {
     return(NULL)
@@ -165,7 +165,6 @@ region_relations <- function(region, level) {
   correlation <- stats::cov2cor(tcrossprod(region$inverse))
   pairs <- utils::combn(p, 2)
   data.table::data.table(
-    level = level,
     parameter_1 = region$ids[pairs[1, ]],
     parameter_2 = region$ids[pairs[2, ]],
     correlation = unname(correlation[t(pairs)])
@@ -175,8 +174,8 @@ region_relations <- function(region, level) {
 #' @rdname summary.LearnerSubspace
 #' @export
 print.summary.LearnerSubspace <- function(x, ...) {
-  regions <- x$regions
-  by <- !anyNA(regions$level)
+  size <- x$size
+  by <- !is.null(size$level)
   cat(
     paste0("<summary of ", x$learner, ">"),
     paste("* Settings:",
@@ -186,10 +185,10 @@ print.summary.LearnerSubspace <- function(x, ...) {
   )
   percent <- function(share) paste0(vapply(100 * share, format, "", digits = 2), "%")
   table <- data.table::data.table(
-    level = regions$level, n_top = regions$n_top, n_outliers = regions$n_outliers,
-    outlier_weight = percent(regions$outlier_weight), volume = percent(regions$volume)
+    n_top = size$n_top, n_outliers = size$n_outliers,
+    outlier_weight = percent(size$outlier_weight), volume = percent(size$volume)
   )
-  if (!by) table <- table[, -1]
+  if (by) table <- cbind(data.table::data.table(level = size$level), table)
   print(table, row.names = FALSE, class = FALSE)
   cat("* Bounds:\n")
   bounds <- data.table::copy(x$bounds)
@@ -215,17 +214,17 @@ print.summary.LearnerSubspace <- function(x, ...) {
     }
   }
   # fewer than 5 top configurations per hyperparameter
-  few <- which(regions$n_top < 5 * length(unique(x$bounds$parameter)))
+  few <- which(size$n_top < 5 * length(unique(x$bounds$parameter)))
   for (i in few) {
     cat(
-      "Note: ", if (by) paste0("[", regions$level[i], "] "), "Only ", regions$n_top[i],
-      " top configuration", if (regions$n_top[i] != 1) "s", ", so this is uncertain.\n", sep = ""
+      "Note: ", if (by) paste0("[", size$level[i], "] "), "Only ", size$n_top[i],
+      " top configuration", if (size$n_top[i] != 1) "s", ", so this is uncertain.\n", sep = ""
     )
   }
-  large <- which(regions$volume > 0.75)
+  large <- which(size$volume > 0.75)
   if (length(large) > 0) {
     cat(
-      "Note: ", if (by) paste0("for ", toString(regions$level[large]), ", "),
+      "Note: ", if (by) paste0("for ", toString(size$level[large]), ", "),
       if (by) "the" else "The",
       " region covers most of the search space, so it can save little. ",
       "Check it with `resample_subspace()`.\n", sep = ""
@@ -247,4 +246,33 @@ describe_relation <- function(first, second, r) {
   # no "-0.00"
   shown <- if (abs(r) < 0.005) "0.00" else sprintf("%.2f", r)
   paste0(first, " and ", second, ": ", shown, " (", meaning, ")")
+}
+
+#' Check which configurations lie in a region
+#'
+#' The same as the method `$predict()` of [LearnerSubspace], for code that expects
+#' `predict()`.
+#'
+#' @inheritParams coef.LearnerSubspace
+#' @param newdata (`data.frame`, `data.table` or [TaskSubspace]) One row per
+#'   configuration, on the original scale. See `$predict()` of [LearnerSubspace].
+#' @return A `data.table` with the columns `inside` and `margin`, one row per row
+#'   of `newdata`. See `$predict()` of [LearnerSubspace].
+#' @export
+#' @examples
+#' task <- as_task_subspace(
+#'   svm_runs,
+#'   target = "auc",
+#'   direction = "maximize",
+#'   param_set = paradox::ps(
+#'     cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+#'     gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+#'   ),
+#'   task_col = "task"
+#' )
+#' learner <- LearnerSubspaceBox$new()$train(task)
+#' predict(learner, data.frame(cost = c(10, 0.001), gamma = c(0.1, 100)))
+predict.LearnerSubspace <- function(object, newdata, ...) {
+  check_unused(...)
+  object$predict(newdata)
 }

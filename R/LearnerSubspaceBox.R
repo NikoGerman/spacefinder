@@ -22,8 +22,8 @@
 #' Limits of integer hyperparameters are whole numbers, and both belong to the
 #' box.
 #'
-#' See [LearnerSubspace] for more on the settings, the results and how to copy a
-#' learner.
+#' See [LearnerSubspace] for more on the settings, the results and how to copy and
+#' save a learner.
 #' @seealso [LearnerSubspaceEllipsoid] and [LearnerSubspaceParallelotope] for the
 #'   other shapes, [as_task_subspace()] to prepare the data, [resample_subspace()]
 #'   to check the region. `vignette("choose-a-region", package = "spacefinder")`

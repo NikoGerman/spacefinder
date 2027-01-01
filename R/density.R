@@ -11,7 +11,7 @@
 #
 #   0.5 * uniform on S + 0.5 * f restricted to S,    S = the region inside [0, 1]^p.
 
-# learners from before this setting existed do not have it
+# a missing value means even draws
 density_setting <- function(values) {
   if (is.null(values$density)) "uniform" else values$density
 }

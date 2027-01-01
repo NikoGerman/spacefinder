@@ -43,6 +43,15 @@
 #' outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
 #' whole tasks can be left out.
 #'
+#' # Result tables
+#'
+#' `$bounds`, `$outliers`, `coef()` and `summary()` return tables. With a `by`
+#' column, the column `level` holds its value; without one there is no such column
+#' (`$outliers` keeps the columns of your data). Later versions can add columns to
+#' these tables, so select columns by name, not by position.
+#'
+#' # Scales
+#'
 #' Hyperparameters are compared on the scale of the search space: ranges are
 #' relative to the bounds, and parameters with `logscale = TRUE` are logged. The
 #' result therefore does not depend on units.
@@ -66,7 +75,7 @@
 #' |---|---|
 #' | `$as_search_space()` | any tuner, as its `search_space` |
 #' | `$as_sampler()` | hyperband, as its `sampler` |
-#' | `$as_design(n)` | trying a few configurations first, with the tuner `design_points` |
+#' | `$as_design(n)$data` | trying a few configurations first, with the tuner `design_points` |
 #' | `$as_param_set()` | plain limits, for a report or another tool |
 #'
 #' **Names in the archive.** For a box, `$as_search_space()` has the original
@@ -107,7 +116,14 @@
 #' `paradox::ps_union()` works only for a box without `by` column: for `z` values,
 #' paradox 1.0.1 adds the prefix twice.
 #'
-#' **First configurations for a learned space.** `$as_design()` contains
+#' **Designs.** `$as_design(n)` returns a [paradox::Design], like
+#' `$as_sampler()$sample(n)`. Its table `$data` holds the scale that paradox uses
+#' internally, so logarithms for parameters with `logscale = TRUE`. This is what
+#' the tuner `design_points` and `instance$eval_batch()` expect.
+#' `$transpose()` returns the configurations on their original scale, for example
+#' for `$predict()`: `data.table::rbindlist(design$transpose())`.
+#'
+#' **First configurations for a learned space.** A design contains
 #' hyperparameters, so it fits `$as_search_space()` only for a box without `by`
 #' column. For the other cases, use
 #' `paradox::generate_design_random(space, n)$data`.
@@ -147,7 +163,7 @@
 #'
 #' ```r
 #' library(mlr3tuning)
-#' tuner <- tnr("design_points", design = learner$as_design(20))
+#' tuner <- tnr("design_points", design = learner$as_design(20)$data)
 #' tuner$optimize(instance)
 #' ```
 #'
@@ -168,14 +184,23 @@
 #' ```r
 #' library(mlr3mbo)
 #' tuner <- tnr("mbo")
-#' instance$eval_batch(learner$as_design(10))
+#' instance$eval_batch(learner$as_design(10)$data)
 #' tuner$optimize(instance)
 #' ```
 #'
-#' # Copies
+#' # Copies and saving
 #'
 #' `other <- learner` gives the same learner a second name, so training one also
 #' changes the other. Use `learner$clone(deep = TRUE)` for an independent copy.
+#'
+#' Saving a learner with `saveRDS()` is meant for use with the same version of
+#' spacefinder. Keep the data or the task, so that you can train again. A learner
+#' that was trained with another version warns once. A search space from
+#' `$as_search_space()` can be stored and used without spacefinder.
+#'
+#' A saved learner also contains past data: the rows of `$outliers` with all
+#' columns, and the positions of all top runs. Share the search space instead if
+#' the data are confidential.
 #' @seealso [as_task_subspace()] to prepare the data, [resample_subspace()] and
 #'   [tune_subspace()] to check and choose, [summary.LearnerSubspace],
 #'   [coef.LearnerSubspace] and [autoplot.LearnerSubspace] to look at a region.
@@ -199,7 +224,9 @@
 #'   task_col = "task"
 #' )
 #' learner$train(task)
-#' plot(learner$as_design(500), pch = 16, cex = 0.5)
+#' design <- learner$as_design(500)
+#' values <- data.table::rbindlist(design$transpose())
+#' plot(values, log = "xy", pch = 16, cex = 0.5)
 LearnerSubspace <- R6::R6Class("LearnerSubspace",
   public = list(
     #' @description
@@ -250,6 +277,10 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       in_order <- order(rows)
       rows <- rows[in_order]
       outliers <- task$data[rows, ]
+      # otherwise a saved learner keeps all names, such as those of tasks
+      for (column in names(outliers)[vapply(outliers, is.factor, logical(1))]) {
+        data.table::set(outliers, j = column, value = droplevels(outliers[[column]]))
+      }
       data.table::set(outliers, j = ".row", value = rows)
       data.table::set(outliers, j = ".weight", value = weight[in_order])
 
@@ -258,7 +289,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       }
 
       model <- list(
-        param_set = param_set, spec = spec, by = task$by, levels = task$levels,
+        version = package_version_loaded(), param_set = param_set, spec = spec,
+        by = task$by, levels = task$levels,
         settings = settings, regions = regions, outliers = outliers,
         volume = vapply(regions, region_volume, numeric(1)),
         n_top = sum(lengths(outside)),
@@ -276,7 +308,9 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' Check which configurations lie in the region.
     #' @param newdata (`data.frame`, `data.table` or [TaskSubspace]) One row per
     #'   configuration and one column per hyperparameter, on the original scale
-    #'   (not logged). If the learner was trained with a `by` column, it is needed
+    #'   (not logged). A [paradox::Design] is not accepted; use
+    #'   `data.table::rbindlist(design$transpose())`. If the learner was trained with
+    #'   a `by` column, it is needed
     #'   too, and its values must have occurred in training.
     #' @return A `data.table` with one row per row of `newdata`, in the same
     #'   order, and two columns:
@@ -291,6 +325,12 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       model <- private$.trained()
       if (inherits(newdata, "TaskSubspace")) {
         newdata <- newdata$data
+      }
+      if (inherits(newdata, "Design")) {
+        stop(
+          "`newdata` is a Design, whose `$data` holds logarithms for log scales. Use ",
+          "`data.table::rbindlist(design$transpose())` to get the values.", call. = FALSE
+        )
       }
       if (!is.data.frame(newdata)) {
         stop(
@@ -355,20 +395,20 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     },
 
     #' @description
-    #' Random configurations from the region, to try first on a new task. They
-    #' suit the tuner `design_points` together with your own search space. They are
+    #' Random configurations from the region, to try first on a new task. They are
     #' drawn as by `$as_sampler()`.
     #' @param n (`integer(1)`) Number of configurations.
     #' @param level (`character(1)` or `NULL`) As for `$as_sampler()`.
-    #' @return A `data.table` with `n` rows and one column per hyperparameter, plus
-    #'   the `by` column if there is one and `level` is `NULL`. **Parameters with
-    #'   `logscale = TRUE` are logged**, as `design_points` expects. Your search
-    #'   space must therefore use the same names and log scales as the one the
-    #'   learner was trained with. A space with its own transformation, such as
-    #'   `trafo = function(x) 2^x`, does not fit and gives wrong values without an
-    #'   error. For values on the original scale, for example to use with
-    #'   `$predict()`, use
-    #'   `data.table::rbindlist(learner$as_sampler()$sample(n)$transpose())`.
+    #' @return A [paradox::Design] with `n` configurations, as
+    #'   `$as_sampler(level)$sample(n)` returns it. Its parameters are those of the
+    #'   original search space, plus the `by` column if there is one and `level` is
+    #'   `NULL`. `$data` holds the configurations with **logarithms for parameters
+    #'   with `logscale = TRUE`**, which is what the tuner `design_points` and
+    #'   `instance$eval_batch()` expect. Your search space must therefore use the
+    #'   same names and log scales as the one the learner was trained with. A space
+    #'   with its own transformation, such as `trafo = function(x) 2^x`, does not
+    #'   fit and gives wrong values without an error. `$transpose()` returns the
+    #'   configurations on the original scale.
     as_design = function(n, level = NULL) {
       model <- private$.trained()
       tell_density_changed(model, private$.param_set$values)
@@ -437,7 +477,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       !is.null(private$.model)
     },
     #' @field bounds (`data.table`) The smallest and largest value of each
-    #'   hyperparameter in the region, on the original scale. Columns:
+    #'   hyperparameter in the region, on the original scale, per level. One row
+    #'   per level and hyperparameter. Columns:
     #'   `level` (the values of the `by` column as text, only if the task has
     #'   one), `parameter`, `lower` and `upper`. Both limits belong to the region,
     #'   also for integers. Only for a box do all combinations of values
@@ -454,7 +495,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       data.table::rbindlist(tables, idcol = if (!is.null(model$by)) "level")
     },
     #' @field volume (`numeric()`) Size of the region as a share of the search
-    #'   space, between 0 and 1. With a `by` column, one named value per level.
+    #'   space, between 0 and 1, per level: with a `by` column one named value for
+    #'   each of its values.
     #'   Read-only.
     volume = function(value) {
       if (!missing(value)) stop_read_only("volume", "Use `$train(task)`.")
@@ -474,6 +516,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     .param_set = NULL,
     # NULL before training, see `$train()` for the elements
     .model = NULL,
+    # the session in which the warning about another version was given
+    .warned_in = NULL,
 
     # Each learner implements this. `u` and `weight` are the top configurations of
     # one level, see `top_unit()`; the result is a region.
@@ -499,10 +543,31 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       if (is.null(private$.model)) {
         stop("The learner is not trained yet. Call `$train(task)` first.", call. = FALSE)
       }
+      # a function of the package, so that a saved learner runs the installed one
+      check_version(private)
       private$.model
     }
   )
 )
+
+package_version_loaded <- function() unname(getNamespaceVersion("spacefinder"))
+
+# A learner read from a file holds a copy of this environment, which is not
+# identical to it, so it warns again in each new session
+session <- new.env(parent = emptyenv())
+
+# Warns once if the learner was trained with another version
+check_version <- function(private) {
+  trained <- private$.model$version
+  installed <- package_version_loaded()
+  if (!identical(trained, installed) && !identical(private$.warned_in, session)) {
+    private$.warned_in <- session
+    warning(
+      "This learner was trained with spacefinder ", trained, ", but ", installed,
+      " is installed. If something fails, train it again.", call. = FALSE
+    )
+  }
+}
 
 # Settings that every learner has. Add further ones with `c()`.
 common_settings <- function() {

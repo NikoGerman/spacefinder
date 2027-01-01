@@ -76,8 +76,8 @@
 #' Both solve the same problem equally well. If configurations may be left out, they
 #' sometimes choose different ones, so the regions can differ a little.
 #'
-#' See [LearnerSubspace] for more on the settings, the results and how to copy a
-#' learner. In spacefinder 0.2 a similar shape was called "Polygon".
+#' See [LearnerSubspace] for more on the settings, the results and how to copy and
+#' save a learner. In spacefinder 0.2 a similar shape was called "Polygon".
 #' @seealso [LearnerSubspaceBox] and [LearnerSubspaceEllipsoid] for the other
 #'   shapes, [as_task_subspace()] to prepare the data, [resample_subspace()] to
 #'   check the region. `vignette("choose-a-region", package = "spacefinder")`
@@ -120,13 +120,13 @@ LearnerSubspaceParallelotope <- R6::R6Class("LearnerSubspaceParallelotope",
     #'   0.5.
     #' @param min_width (`numeric(1)`) Smallest width of the parallelotope in every
     #'   direction, as a share of the range of a hyperparameter, between 1e-4 and 1.
-    #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
-    #'   "Solver".
     #' @param density (`character(1)`) How `$as_sampler()` and `$as_design()` draw:
     #'   `"uniform"` (evenly) or `"top_runs"` (half of the configurations close to
     #'   past top runs). See the section "Density" of [LearnerSubspace].
+    #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
+    #'   "Solver".
     initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01,
-                          solver = "auto", density = "uniform") {
+                          density = "uniform", solver = "auto") {
       values <- list(
         top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width,
         density = density

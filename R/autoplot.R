@@ -34,9 +34,10 @@
 #'   grey. It needs the same hyperparameters, `by` column and levels.
 #' @param parameters (`character()` or `NULL`) Hyperparameters to show. With
 #'   `NULL` all of them, but at most the first 5.
-#' @param level (`character(1)` or `NULL`) A value of the `by` column. Required
+#' @param level (`character(1)`, `logical(1)` or `NULL`) A value of the `by` column. Required
 #'   with three or more hyperparameters, otherwise `NULL` shows all values.
-#' @param ... For `plot()`, the arguments of `autoplot()`. Otherwise ignored.
+#' @param ... For `plot()`, the arguments of `autoplot()`. For `autoplot()`, must
+#'   be empty.
 #' @return A `ggplot` object. `plot()` returns it invisibly.
 #' @seealso [summary.LearnerSubspace] for the region in words.
 #' @name autoplot.LearnerSubspace
@@ -61,6 +62,7 @@ NULL
 #' @rdname autoplot.LearnerSubspace
 #' @exportS3Method ggplot2::autoplot
 autoplot.LearnerSubspace <- function(object, task = NULL, parameters = NULL, level = NULL, ...) {
+  check_unused(...)
   need_ggplot2()
   model <- learner_model(object)
   spec <- model$spec
@@ -108,25 +110,20 @@ plot_parameters <- function(parameters, ids) {
 
 # numbers of the regions to show
 plot_levels <- function(level, model, n_parameters) {
+  chosen <- chosen_level(model, level)
+  if (!is.null(chosen)) {
+    return(chosen)
+  }
   if (is.null(model$by)) {
-    if (!is.null(level)) {
-      stop("The learner has no `by` column, so leave `level` out.", call. = FALSE)
-    }
     return(1L)
   }
-  if (is.null(level)) {
-    if (n_parameters >= 3) {
-      stop(
-        "With three or more hyperparameters, choose one `level` of '", model$by, "': ",
-        quote_names(model$levels), ".", call. = FALSE
-      )
-    }
-    return(seq_along(model$levels))
+  if (n_parameters >= 3) {
+    stop(
+      "With three or more hyperparameters, choose one `level` of '", model$by, "': ",
+      quote_names(model$levels), ".", call. = FALSE
+    )
   }
-  if (!checkmate::test_choice(level, model$levels)) {
-    stop("`level` must be one of ", quote_names(model$levels), ".", call. = FALSE)
-  }
-  match(level, model$levels)
+  seq_along(model$levels)
 }
 
 point_kinds <- c("Top run in the region", "Top run left out", "Other run")
@@ -134,19 +131,9 @@ point_kinds <- c("Top run in the region", "Top run left out", "Other run")
 # All points to draw: their positions `u`, the number of their region and their kind
 plot_points <- function(model, task, shown) {
   spec <- model$spec
-  top <- if (!is.null(model$top)) {
-    lapply(shown, function(i) {
-      list(u = model$top[[i]]$u, level = i, kind = ifelse(model$top[[i]]$out, 2L, 1L))
-    })
-  } else {
-    # learners from older versions only kept the configurations left out
-    message("Train the learner again to also see the top configurations inside the region.")
-    of <- match_levels(model$outliers, model$by, model$levels)
-    u <- to_unit(model$outliers, spec)
-    lapply(shown, function(i) {
-      list(u = u[of == i, , drop = FALSE], level = i, kind = rep(2L, sum(of == i)))
-    })
-  }
+  top <- lapply(shown, function(i) {
+    list(u = model$top[[i]]$u, level = i, kind = ifelse(model$top[[i]]$out, 2L, 1L))
+  })
   u <- do.call(rbind, lapply(top, function(x) x$u))
   level <- unlist(lapply(top, function(x) rep(x$level, nrow(x$u))))
   kind <- unlist(lapply(top, function(x) x$kind))

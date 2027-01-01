@@ -21,7 +21,8 @@
 \item{n_evals}{(\code{integer()} or \code{NULL}) Which numbers of evaluations to show,
 each in its own panel. With \code{NULL}, all of the results.}
 
-\item{...}{For \code{plot()}, the arguments of \code{autoplot()}. Otherwise ignored.}
+\item{...}{For \code{plot()}, the arguments of \code{autoplot()}. For \code{autoplot()}, must
+be empty.}
 
 \item{type}{(\code{character(1)}) \code{"gain"} or \code{"coverage"}.}
 }

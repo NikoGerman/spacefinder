@@ -41,9 +41,14 @@ Start of a rewrite towards 1.0.0.
   need to be put into a table by hand.
 * Learned regions can be handed to 'mlr3' tuners. `$as_search_space()` returns a
   search space for any tuner and keeps the shape of the region,
-  `$as_sampler()` returns a sampler for hyperband, `$as_design()` returns
-  configurations to try first, and `$as_param_set()` returns plain limits. All of
-  them support a `by` column.
+  `$as_sampler()` returns a sampler for hyperband, `$as_design()` returns a
+  `paradox::Design` of configurations to try first, and `$as_param_set()` returns
+  plain limits. All of them support a `by` column. `predict()` and `$predict()` tell
+  whether a configuration is in the region.
+* In all result tables, the value of the `by` column is in the column `level`.
+  Arguments that a `plot()`, `summary()` or `coef()` method does not use are an error.
+* A learner saved with `saveRDS()` is meant for use with the same version, and warns
+  once if another version is installed.
 * `LearnerSubspaceParallelotope` learns a box that may be tilted and sheared. It
   replaces `LearnerSubspacePolygon`, whose result depended on how the data lie
   relative to the axes. It has the same settings and results as the other

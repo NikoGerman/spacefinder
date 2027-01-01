@@ -3,7 +3,7 @@ layers <- function(plot, geom) {
   built <- ggplot2::ggplot_build(plot)
   index <- which(vapply(plot$layers, function(l) inherits(l$geom, geom), logical(1)))
   do.call(rbind, lapply(index, function(i) {
-    data <- built@data[[i]]
+    data <- built$data[[i]]
     data[, intersect(c("x", "y", "colour", "PANEL"), names(data))]
   }))
 }
@@ -50,9 +50,9 @@ asymmetric <- function(ids = c("cost", "depth")) {
 
 # the data of all layers of one geom, as ggplot2 draws them
 drawn <- function(built, geom) {
-  index <- which(vapply(built@plot@layers, function(l) inherits(l$geom, geom), logical(1)))
+  index <- which(vapply(built$plot$layers, function(l) inherits(l$geom, geom), logical(1)))
   do.call(rbind, lapply(index, function(i) {
-    built@data[[i]][, intersect(c("x", "y", "xend", "colour", "PANEL"), names(built@data[[i]]))]
+    built$data[[i]][, intersect(c("x", "y", "xend", "colour", "PANEL"), names(built$data[[i]]))]
   }))
 }
 
@@ -85,7 +85,7 @@ test_that("points and outline are drawn where the data and the region are", {
 
 # breaks in the units of the panel, and what is written there
 panel_axis <- function(built, panel, axis) {
-  view <- built@layout$panel_params[[panel]][[axis]]
+  view <- built$layout$panel_params[[panel]][[axis]]
   breaks <- view$get_breaks()
   keep <- !is.na(breaks)
   labels <- view$get_labels()[keep]
@@ -112,7 +112,7 @@ test_that("each label stands at its value, in one panel and in several", {
   value <- list(
     function(at) 10^(-3 + 3 * (at - 2)), function(at) 0.5 + 10 * (at - 4), function(at) at - 6
   )
-  layout <- built@layout$layout
+  layout <- built$layout$layout
   # row, column, hyperparameter on x and on y
   for (panel in list(c(1, 1, 1, 2), c(2, 1, 1, 3), c(2, 2, 2, 3))) {
     k <- which(layout$ROW == panel[1] & layout$COL == panel[2])
@@ -133,9 +133,9 @@ test_that("own points can be added to plots of one or two hyperparameters", {
     ggplot2::annotate("point", x = 0.1, y = 40) +
     ggplot2::geom_point(ggplot2::aes(cost, depth), data = own, inherit.aes = FALSE)
   expect_no_warning(built <- ggplot2::ggplot_build(plot))
-  n <- length(built@data)
-  expect_equal(unname(unlist(built@data[[n - 1]][c("x", "y")])), c(-1, 40))
-  expect_equal(unname(unlist(built@data[[n]][c("x", "y")])), c(2, 7))
+  n <- length(built$data)
+  expect_equal(unname(unlist(built$data[[n - 1]][c("x", "y")])), c(-1, 40))
+  expect_equal(unname(unlist(built$data[[n]][c("x", "y")])), c(2, 7))
   strip <- ggplot2::autoplot(learner, parameters = "cost") + ggplot2::annotate("point", x = 100, y = 2)
   expect_no_warning(ggplot2::ggplot_build(strip))
 })
@@ -146,11 +146,11 @@ test_that("foreign values in panels of several pairs give no labels, and no erro
   plot <- ggplot2::autoplot(LearnerSubspaceBox$new()$train(three()))
   for (x in c(0.5, 4.5)) {
     built <- ggplot2::ggplot_build(plot + ggplot2::annotate("point", x = x, y = x))
-    for (k in seq_len(nrow(built@layout$layout))) {
-      view <- built@layout$panel_params[[k]]$x
+    for (k in seq_len(nrow(built$layout$layout))) {
+      view <- built$layout$panel_params[[k]]$x
       # either no labels, or those of the panel's own hyperparameter
       labels <- view$get_labels()[!is.na(view$get_breaks())]
-      column <- built@layout$layout$COL[k]
+      column <- built$layout$layout$COL[k]
       if (length(labels) > 0) {
         expect_equal(as.numeric(view$get_breaks()[!is.na(view$get_breaks())]) %/% 2,
           rep(column, length(labels)))
@@ -267,12 +267,23 @@ test_that("more than five hyperparameters, all constant columns and few points",
   expect_identical(length(unique(layers(plot, "GeomPoint")$PANEL)), 10L)
 })
 
-test_that("learners saved by older versions can be plotted", {
+test_that("`level` can be logical, and unused arguments are an error", {
   skip_if_not_installed("ggplot2")
-  learner <- LearnerSubspaceBox$new()$train(small_benchmark())
-  learner$.__enclos_env__$private$.model$top <- NULL
-  expect_message(plot <- ggplot2::autoplot(learner), "Train the learner again")
-  expect_identical(nrow(layers(plot, "GeomPoint")), nrow(learner$outliers))
+  data <- data.frame(x = c(1:5, 11:15) / 20, flag = rep(c(TRUE, FALSE), each = 5), score = 0)
+  task <- as_task_subspace(data, target = "score", direction = "maximize", by = "flag",
+    param_set = paradox::ps(x = paradox::p_dbl(0, 1)))
+  learner <- LearnerSubspaceBox$new(top_frac = 1, max_outlier_frac = 0)$train(task)
+  plot <- ggplot2::autoplot(learner, level = TRUE)
+  band <- ggplot2::ggplot_build(plot)$data[[which(vapply(plot$layers,
+    function(l) inherits(l$geom, "GeomRect"), logical(1)))]]
+  expect_equal(band$xmax, 0.25)
+  expect_identical(nrow(layers(plot, "GeomPoint")), 5L)
+  expect_error(ggplot2::autoplot(learner, levels = TRUE), "Unused argument: `levels`.", fixed = TRUE)
+  expect_error(plot(learner, levels = TRUE), "Unused argument: `levels`.", fixed = TRUE)
+  res <- resample_subspace(small_svm(NULL), LearnerSubspaceBox$new(), folds = 2)
+  expect_error(plot(res, level = 1), "Unused argument: `level`")
+  tuned <- tune_subspace(small_svm(NULL), LearnerSubspaceBox$new(), folds = 2)
+  expect_error(ggplot2::autoplot(tuned, n_evals = 5), "Unused argument: `n_evals`")
 })
 
 test_that("wrong arguments give clear errors", {
@@ -281,7 +292,7 @@ test_that("wrong arguments give clear errors", {
   learner <- LearnerSubspaceBox$new()$train(three())
   expect_error(ggplot2::autoplot(learner, parameters = "d"), "Available: 'a', 'b', 'c'")
   expect_error(ggplot2::autoplot(learner, parameters = c("a", "a")), "each once")
-  expect_error(ggplot2::autoplot(learner, level = "x"), "no `by` column")
+  expect_error(ggplot2::autoplot(learner, level = "x"), "without a `by` column")
   expect_error(ggplot2::autoplot(by, level = "x"), "'Adam', 'RMSprop', 'SGD'")
   expect_error(ggplot2::autoplot(by, task = svm_task()), "must have the hyperparameters")
   expect_error(ggplot2::autoplot(by, task = small_benchmark(by = NULL)), "same `by` column")
@@ -308,7 +319,7 @@ test_that("plots of validation and tuning", {
   expect_identical(nrow(layers(plot, "GeomPoint")), 2L * known)
   built <- ggplot2::ggplot_build(plot)
   points <- drawn(built, "GeomPoint")
-  tasks <- built@layout$panel_params[[1]]$y$get_limits()
+  tasks <- built$layout$panel_params[[1]]$y$get_limits()
   for (k in 1:2) {
     rows <- res$results[res$results$n_evals == c(5, 20)[k] & !is.na(res$results$gain), ]
     for (kind in list(list("grey", "regret_full"), list("blue", "regret"))) {

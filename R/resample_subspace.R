@@ -66,8 +66,8 @@
 #'   task. Several values can be given.
 #' @return A `ResampleSubspace` object, a list with
 #'   * `results`, a `data.table` with one row per held-out task, value of the
-#'     `by` column (if there is one) and `n_evals`. Columns: `task`, the `by`
-#'     column (called `level` if its name is already used here), `n_evals`,
+#'     `by` column (if there is one) and `n_evals`. Columns: `task`, `level` (the
+#'     value of the `by` column as text, only if there is one), `n_evals`,
 #'     `regret`, `regret_full`, `gain`, `coverage` (share of the best
 #'     configurations of the held-out task, as chosen by the learner's
 #'     `top_frac`, that are inside the region), `volume` (size of the region as a
@@ -76,8 +76,8 @@
 #'   * `folds`, the group in which each task was left out, named by task.
 #'   * `learner`, an untrained copy of the learner.
 #'
-#'   `summary()` returns a `data.table` with one row per `n_evals` (and value of
-#'   `by`): the number of tasks (`n_tasks`, and `n_compared` without those on which
+#'   `summary()` returns a `data.table` with one row per `n_evals` (and per
+#'   `level`, if there is a `by` column): the number of tasks (`n_tasks`, and `n_compared` without those on which
 #'   tuning hardly matters), median and mean of `regret` and `regret_full`,
 #'   the median `gain` with a 95% interval (`gain_lower`, `gain_upper`; `NA`
 #'   with fewer than 6 tasks), `share_gain` (share of tasks with a gain above 0),
@@ -121,13 +121,12 @@ resample_subspace <- function(task, learner, folds = NULL, n_evals = 5) {
 
 #' @rdname resample_subspace
 #' @param object,x A result of `resample_subspace()`.
-#' @param ... Ignored.
+#' @param ... Must be empty for `summary()`; `print()` ignores it.
 #' @export
 summary.ResampleSubspace <- function(object, ...) {
+  check_unused(...)
   results <- object$results
-  # the column of `by` stands between `task` and `n_evals`
-  by <- setdiff(names(results), c(result_columns, "task"))
-  keys <- c(by, "n_evals")
+  keys <- c(intersect("level", names(results)), "n_evals")
   groups <- unique(results[, keys, with = FALSE])
   data.table::setorderv(groups, keys)
   rows <- lapply(seq_len(nrow(groups)), function(i) {
@@ -207,7 +206,7 @@ print.ResampleSubspace <- function(x, ...) {
 #'   [autoplot.ResampleSubspace] to plot the result.
 #' @inheritParams resample_subspace
 #' @param learners A learner or a list of learners, for example to compare
-#'   shapes. The names of the list appear in the column `shape`; without names,
+#'   shapes. The names of the list appear in the column `learner`; without names,
 #'   the class without "LearnerSubspace" is used.
 #' @param top_frac,max_outlier_frac (`numeric()` or `NULL`) Values to try for
 #'   each learner, see [LearnerSubspace]. With `NULL`, each learner keeps its own
@@ -219,14 +218,16 @@ print.ResampleSubspace <- function(x, ...) {
 #'   task.
 #' @return A `TuneSubspace` object, a list with
 #'   * `results`, a `data.table` with one row per combination, best first:
-#'     `shape`, `top_frac`, `max_outlier_frac`, `density`, `mean_regret`,
-#'     `median_regret`, `regret_full` (mean regret in the whole search space), `median_gain` with
-#'     its 95% interval `gain_lower` and `gain_upper`, and mean `coverage` and
-#'     `volume`.
+#'     `learner` (the name from `learners`), `shape` (`"box"`, `"ellipsoid"` or
+#'     `"parallelotope"`, as in [coef.LearnerSubspace]), `top_frac`,
+#'     `max_outlier_frac`, `density`, `mean_regret`, `median_regret`,
+#'     `mean_regret_full` (mean regret in the whole search space), `median_gain`
+#'     with its 95% interval `gain_lower` and `gain_upper`, and mean `coverage`
+#'     and `volume`.
 #'   * `best`, its first row.
 #'   * `learner`, the best learner, trained on **all** tasks and ready to use.
-#'   * `kinds`, the kind of region (`"Box"`, `"Ellipsoid"` or `"Parallelotope"`) of
-#'     each name in the column `shape`.
+#'   * `n_evals`, as given.
+#'   * `folds`, the group in which each task was left out, named by task.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -255,8 +256,8 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
 
   # all settings are checked before the first training
   candidates <- list()
-  for (shape in names(learners)) {
-    own <- learners[[shape]]$param_set$values
+  for (label in names(learners)) {
+    own <- learners[[label]]$param_set$values
     densities <- if (is.null(density)) density_setting(own) else unique(density)
     # `density` varies fastest, see below
     grid <- expand.grid(
@@ -266,7 +267,7 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
       stringsAsFactors = FALSE
     )
     for (i in seq_len(nrow(grid))) {
-      learner <- untrained_copy(learners[[shape]])
+      learner <- untrained_copy(learners[[label]])
       values <- learner$param_set$values
       values$top_frac <- grid$top_frac[i]
       values$max_outlier_frac <- grid$max_outlier_frac[i]
@@ -274,7 +275,7 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
       check_common_settings(values)
       learner$param_set$values <- values
       candidates <- c(candidates, list(list(
-        shape = shape, learner = learner, density = grid$density[i],
+        label = label, learner = learner, density = grid$density[i],
         # the first candidate with the same regions
         region = length(candidates) + 1 - (i - 1) %% length(densities)
       )))
@@ -301,12 +302,13 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
     evaluated <- evaluate_models(prep, used, n_evals, tops[[match(fracs[i], unique(fracs))]])
     overall <- summarise_tasks(average_by_task(evaluated))
     rows[[i]] <- data.table::data.table(
-      shape = candidates[[i]]$shape,
+      learner = candidates[[i]]$label,
+      shape = models[[1]]$regions[[1]]$shape,
       top_frac = fracs[i],
       max_outlier_frac = learner$param_set$values$max_outlier_frac,
       density = densities[i],
       overall[, c("mean_regret", "median_regret"), with = FALSE],
-      regret_full = overall$mean_regret_full,
+      mean_regret_full = overall$mean_regret_full,
       overall[, c("median_gain", "gain_lower", "gain_upper", "coverage", "volume"), with = FALSE]
     )
   }
@@ -325,8 +327,7 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   structure(
     list(
       results = results, best = results[1L, ], learner = learner,
-      # the kind of region behind each name in `results$shape`, for the plots
-      kinds = vapply(learners, region_kind, character(1))
+      n_evals = n_evals, folds = prep$folds
     ),
     class = "TuneSubspace"
   )
@@ -339,21 +340,25 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
 print.TuneSubspace <- function(x, ...) {
   # the density is shown only if it is not the default everywhere
   drawn <- any(x$results$density == "top_runs")
+  # the shape is shown only if the labels do not already say it
+  named <- any(tolower(x$results$learner) != x$results$shape)
   cat(
     "<TuneSubspace>",
     "* regret: 0 = best known result, 1 = median configuration",
+    paste0("* n_evals = ", x$n_evals, " (random configurations per held-out task)"),
     paste0(
-      "* Best: ", x$best$shape, " with top_frac = ", format(x$best$top_frac),
+      "* Best: ", x$best$learner, " with top_frac = ", format(x$best$top_frac),
       if (drawn) ", " else " and ", "max_outlier_frac = ", format(x$best$max_outlier_frac),
       if (drawn) paste0(" and density = \"", x$best$density, "\""),
       " (mean regret ", format(x$best$mean_regret, digits = 2), ", whole search space ",
-      format(x$best$regret_full, digits = 2), ")"
+      format(x$best$mean_regret_full, digits = 2), ")"
     ),
     paste("*", describe_gain(x$best)),
     paste("*", nrow(x$results), "combination(s) tried, best first:"),
     sep = "\n"
   )
-  shown <- c("shape", "top_frac", "max_outlier_frac", if (drawn) "density", "mean_regret",
+  shown <- c("learner", if (named) "shape", "top_frac", "max_outlier_frac",
+    if (drawn) "density", "mean_regret",
     if (!drawn) "median_regret", "volume")
   table <- x$results[seq_len(min(5, nrow(x$results))), shown, with = FALSE]
   print(table, row.names = FALSE, class = FALSE, digits = 2)
@@ -374,10 +379,6 @@ describe_gain <- function(best) {
   )
 }
 
-# columns of the results besides `task` and the `by` column
-result_columns <- c(
-  "n_evals", "regret", "regret_full", "gain", "coverage", "volume", "n_runs", "n_inside"
-)
 summary_columns <- c(
   "n_tasks", "n_compared", "median_regret", "median_regret_full", "mean_regret",
   "mean_regret_full", "median_gain", "gain_lower", "gain_upper", "share_gain", "coverage",
@@ -434,8 +435,6 @@ name_learners <- function(learners) {
   names(learners) <- make.unique(names, sep = " ")
   learners
 }
-
-region_kind <- function(learner) sub("^LearnerSubspace", "", class(learner)[1])
 
 untrained_copy <- function(learner) {
   copy <- learner$clone(deep = TRUE)
@@ -517,9 +516,6 @@ without_kernels <- function(model) {
 }
 
 evaluate_models <- function(prep, models, n_evals, top) {
-  by_name <- if (!is.null(prep$by)) {
-    if (prep$by %in% c("task", result_columns, summary_columns)) "level" else prep$by
-  }
   rows <- lapply(prep$groups, function(group) {
     model <- models[[prep$folds[[group$task]]]]
     level <- if (is.null(prep$by)) 1L else match(prep$levels[group$level], model$levels)
@@ -546,9 +542,9 @@ evaluate_models <- function(prep, models, n_evals, top) {
       regret = regret, regret_full = regret_full, gain = regret_full - regret,
       coverage = coverage, volume = volume, n_runs = length(y), n_inside = n_inside
     )
-    if (!is.null(by_name)) {
-      data.table::set(out, j = by_name, value = prep$levels[group$level])
-      data.table::setcolorder(out, c("task", by_name))
+    if (!is.null(prep$by)) {
+      data.table::set(out, j = "level", value = prep$levels[group$level])
+      data.table::setcolorder(out, c("task", "level"))
     }
     out
   })

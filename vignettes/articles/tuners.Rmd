@@ -97,17 +97,19 @@ The grid is a square in `z`, so many of its points lie on the edge of the region
 
 ## Draw from the region: `density = "top_runs"`
 
-`$as_design(n)` returns `n` configurations. The tuner `design_points` evaluates them.
-The result is a table on
-paradox's internal scale: for log scales it holds logarithms, which is what
-`design_points` expects. By default the configurations are spread **evenly** over the region. With `density = "top_runs"`,
-half of them lie close to the best past runs, and half are spread evenly.
+`$as_design(n)` returns `n` configurations as a paradox `Design`. The tuner
+`design_points` evaluates its table `$data`. That table is on paradox's internal scale:
+for log scales it holds logarithms, which is what `design_points` expects.
+`$transpose()` gives the values on their original scale. By default the configurations
+are spread **evenly** over the region. With `density = "top_runs"`, half of them lie
+close to the best past runs, and half are spread evenly.
 
 ```{r}
 top <- LearnerSubspaceEllipsoid$new(density = "top_runs")$train(past)
 design <- top$as_design(20)
+head(rbindlist(design$transpose()), 3)
 instance <- make_instance(space, 20)
-opt("design_points", design = design)$optimize(instance)
+opt("design_points", design = design$data)$optimize(instance)
 instance$result_x_domain
 ```
 
@@ -116,10 +118,10 @@ Note that the search space here is your own `space`, not the region.
 ```{r, echo = FALSE, fig.height = 3.6, fig.alt = "Two panels of gamma against cost on log scales, 1000 blue points each inside the same tilted oval. Left, even draws: points fill the oval evenly. Right, top_runs: points are denser in part of the oval."}
 library(ggplot2)
 set.seed(2)
-# $as_design() returns logged values for log scales
+values <- function(learner) rbindlist(learner$as_design(1000)$transpose())
 draws <- rbind(
-  data.table(kind = "uniform (default)", exp(learner$as_design(1000))),
-  data.table(kind = "top_runs", exp(top$as_design(1000))))
+  data.table(kind = "uniform (default)", values(learner)),
+  data.table(kind = "top_runs", values(top)))
 draws$kind <- factor(draws$kind, c("uniform (default)", "top_runs"))
 ggplot(draws, aes(cost, gamma)) + geom_point(colour = "#257de0", size = 0.5, alpha = 0.5) +
   facet_wrap(~kind) + scale_x_log10() + scale_y_log10() +
@@ -196,7 +198,7 @@ instance$result_x_domain
 
 # start in the region, then search everywhere
 instance <- make_instance(space, 20)
-instance$eval_batch(top$as_design(10))
+instance$eval_batch(top$as_design(10)$data)
 opt("mbo")$optimize(instance)
 instance$result_x_domain
 ```
@@ -207,7 +209,7 @@ if (!has_mbo) {
 }
 ```
 
-For a tilted shape, `$as_design()` contains `cost` and `gamma`, not `z1` and `z2`. So it
+For a tilted shape, a design from `$as_design()` contains `cost` and `gamma`, not `z1` and `z2`. So it
 can start a search over `space`, as above, but not a search over `region_space`.
 (A box without a `by` column is the exception: both use the same names.)
 

@@ -94,11 +94,11 @@ check <- tune_subspace(past,
   list(Box = LearnerSubspaceBox$new(), Ellipsoid = LearnerSubspaceEllipsoid$new(),
     Parallelotope = LearnerSubspaceParallelotope$new()),
   density = c("uniform", "top_runs"), folds = 11)
-knitr::kable(check$results[, .(shape, density, mean_regret, regret_full, volume)],
+knitr::kable(check$results[, .(learner, density, mean_regret, mean_regret_full, volume)],
   digits = 3)
 ```
 
-`regret_full` is the regret in the whole search space. The region helps with even draws,
+`mean_regret_full` is the regret in the whole search space. The region helps with even draws,
 and more with `top_runs`. We go on with the Box, the simplest shape.
 
 ## Tune a new data set
@@ -121,7 +121,7 @@ instance <- ti(tsk("sonar"), lrn("classif.rpart", predict_type = "prob"),
   rsmp("cv", folds = 3), msr("classif.auc"), search_space = space,
   terminator = trm("none"))
 set.seed(1)
-instance$eval_batch(near$as_design(5))
+instance$eval_batch(near$as_design(5)$data)
 as.data.table(instance$archive)[, .(cp, maxdepth, minbucket, minsplit, classif.auc)]
 ```
 

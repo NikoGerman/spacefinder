@@ -76,11 +76,12 @@ In the tables, `learner` is a learner, and `task` is a `TaskSubspace`.
 | `augment(learner, regularize = )` (box and polygon) | setting `density = "top_runs"`, then `learner$as_sampler()` or `learner$as_design(n)`. Works for all shapes. There are no Beta parameters. |
 | `autoplot(learner, select = )` | `autoplot(learner, parameters = )`, or `plot()` |
 | `autoplot(force = , wrap = , size_top = , size_all = )` | removed. Change the returned ggplot object. New arguments are `task` and `level`. |
-| `summary(learner)` (printed tables) | `summary(learner)` returns an object with `regions`, `bounds` and `relations` |
+| `summary(learner)` (printed tables) | `summary(learner)` returns an object with `size`, `bounds` and `relations` |
 | `benchmark_data` (7500 rows) | `benchmark_data` is new (4200 rows, column `good`). `svm_runs` holds real runs. |
 
-New: `$predict()`, `$as_search_space()`, `$as_param_set()`, `$as_sampler()`,
-`$as_design()`, `resample_subspace()` and `tune_subspace()`.
+New: `$predict()` (also as `predict()`), `$as_search_space()`, `$as_param_set()`,
+`$as_sampler()`, `$as_design()`, `resample_subspace()` and `tune_subspace()`. With a
+`by` column, result tables call its value `level`.
 
 **The numbers of `coef()` mean something else.** The old `A` and `b` applied to raw values.
 The new ones apply to `u`, the position of each value between the bounds of the search
@@ -133,11 +134,12 @@ head(learner$outliers)
 learner$param_set$values$density <- "top_runs"
 learner$train(task)
 set.seed(1)
-learner$as_design(3, level = "Adam")
+design <- learner$as_design(3, level = "Adam")
+data.table::rbindlist(design$transpose())
 ```
 
-`as_design()` gives logged values for parameters with `logscale = TRUE`, as the mlr3
-tuner `design_points` expects.
+`$as_design()` returns a paradox `Design`. `$transpose()` gives the values on their
+original scale; `design$data` is what the mlr3 tuner `design_points` expects.
 
 ```{r, eval = has_ggplot2, fig.alt = "One box per optimizer in the plane of learning rate and tree depth, with the good past runs inside and those left out."}
 plot(learner)

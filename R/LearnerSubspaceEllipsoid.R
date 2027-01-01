@@ -62,8 +62,8 @@
 #' Both solve the same problem equally well. If configurations may be left out, they
 #' sometimes choose different ones, so the regions can differ a little.
 #'
-#' See [LearnerSubspace] for more on the settings, the results and how to copy a
-#' learner.
+#' See [LearnerSubspace] for more on the settings, the results and how to copy and
+#' save a learner.
 #' @references
 #' Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).
 #' Learning search spaces for Bayesian optimization: Another view of
@@ -109,13 +109,13 @@ LearnerSubspaceEllipsoid <- R6::R6Class("LearnerSubspaceEllipsoid",
     #'   configurations that the ellipsoid may leave out, between 0 (none) and 0.5.
     #' @param min_width (`numeric(1)`) Smallest width of the ellipsoid in every
     #'   direction, as a share of the range of a hyperparameter, between 1e-4 and 1.
-    #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
-    #'   "Solver".
     #' @param density (`character(1)`) How `$as_sampler()` and `$as_design()` draw:
     #'   `"uniform"` (evenly) or `"top_runs"` (half of the configurations close to
     #'   past top runs). See the section "Density" of [LearnerSubspace].
+    #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
+    #'   "Solver".
     initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01,
-                          solver = "auto", density = "uniform") {
+                          density = "uniform", solver = "auto") {
       values <- list(
         top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width,
         density = density

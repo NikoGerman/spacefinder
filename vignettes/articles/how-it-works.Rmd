@@ -196,7 +196,7 @@ chosen most often. "Close" means: a small bell-shaped spread around that run.
 
 ```{r}
 near <- LearnerSubspaceEllipsoid$new(density = "top_runs")$train(past)
-draws <- exp(near$as_design(1000)) # the values come logged
+draws <- rbindlist(near$as_design(1000)$transpose()) # on the original scale
 ```
 
 ```{r, fig.alt = "gamma against cost on log scales: 1000 blue draws inside the oval, denser towards high cost and low gamma."}

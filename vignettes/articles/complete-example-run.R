@@ -34,12 +34,12 @@ compare <- function(data, method) {
     instance <- ti(tsk(data), lrn("classif.rpart", predict_type = "prob"), folds,
       msr(measures[[data]]), search_space = search_space, terminator = trm("none"))
     set.seed(rep)
-    design <- switch(method, # $as_design() returns a data.table, paradox an object
+    design <- switch(method, # both return a paradox Design
       "region, even draws" = even$as_design(15),
       "region, top_runs" = top$as_design(15),
-      generate_design_random(search_space, 15)$data
+      generate_design_random(search_space, 15)
     )
-    instance$eval_batch(design)
+    instance$eval_batch(design$data)
     archive <- as.data.table(instance$archive, unnest = "x_domain")
     data.table(data = data, method = method, rep = rep, evaluation = 1:15,
       cp = archive$x_domain_cp, score = archive[[measures[[data]]]])

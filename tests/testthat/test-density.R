@@ -195,11 +195,11 @@ test_that("row order does not matter and a seed gives the same draws", {
     learner <- class$new(density = "top_runs")
     one <- learner$train(as_task(data))
     kernel <- kernel_of(one)
-    first <- withr::with_seed(6, one$as_design(50))
+    first <- withr::with_seed(6, one$as_design(50))$data
     expect_identical(withr::with_seed(6, one$as_sampler()$sample(50)$data), first)
     other <- class$new(density = "top_runs")$train(as_task(shuffled))
     expect_equal(kernel_of(other), kernel, tolerance = 1e-6)
-    expect_equal(withr::with_seed(6, other$as_design(50)), first, tolerance = 1e-6)
+    expect_equal(withr::with_seed(6, other$as_design(50))$data, first, tolerance = 1e-6)
   }
 })
 
@@ -208,9 +208,9 @@ test_that("units do not matter", {
   scaled <- data
   scaled$a <- 1000 * data$a
   learner <- LearnerSubspaceEllipsoid$new(density = "top_runs")
-  one <- withr::with_seed(1, learner$train(as_task(data))$as_design(20))
+  one <- withr::with_seed(1, learner$train(as_task(data))$as_design(20))$data
   space <- paradox::ps(a = paradox::p_dbl(0, 1000), b = paradox::p_dbl(0, 1))
-  two <- withr::with_seed(1, learner$train(as_task(scaled, space))$as_design(20))
+  two <- withr::with_seed(1, learner$train(as_task(scaled, space))$as_design(20))$data
   expect_equal(two$a, 1000 * one$a)
   expect_equal(two$b, one$b)
 })
@@ -221,11 +221,12 @@ test_that("even draws are the default and have not changed", {
   for (class in all_learners) {
     learner <- class$new()$train(task)
     expect_identical(learner$param_set$values$density, "uniform")
-    expect_identical(utils::tail(names(formals(class$public_methods$initialize)), 1), "density")
+    expect_identical(names(formals(class$public_methods$initialize))[1:4],
+      c("top_frac", "max_outlier_frac", "min_width", "density"))
     # nothing is stored
     expect_null(learner_model(learner)$kernels)
     reference <- withr::with_seed(7, region_sample(region_of(learner), 30))
-    expect_equal(as.matrix(withr::with_seed(7, learner$as_design(30))), reference)
+    expect_equal(as.matrix(withr::with_seed(7, learner$as_design(30))$data), reference)
     expect_no_message(learner$as_search_space())
     expect_no_message(learner$as_param_set())
     # the setting changes the draws, not the region
@@ -255,7 +256,7 @@ test_that("search spaces say that the density has no effect", {
   expect_no_message(learner$bounds)
 })
 
-test_that("learners saved before the setting existed draw evenly", {
+test_that("a learner without the setting draws evenly", {
   skip_on_cran()
   data <- diagonal_runs()
   learner <- LearnerSubspaceBox$new()$train(as_task(data))
@@ -266,7 +267,7 @@ test_that("learners saved before the setting existed draw evenly", {
   file <- withr::local_tempfile()
   saveRDS(learner, file)
   old <- readRDS(file)
-  expect_identical(nrow(old$as_design(5)), 5L)
+  expect_identical(nrow(old$as_design(5)$data), 5L)
   expect_no_message(old$as_search_space())
   expect_output(print(old), "Settings: top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01\n")
   res <- resample_subspace(as_task(data), old)
@@ -283,12 +284,12 @@ test_that("special data work: one configuration, constant column, one parameter"
     learner <- class$new(density = "top_runs")
     for (data in list(one, constant)) {
       learner$train(as_task(data))
-      design <- withr::with_seed(8, learner$as_design(200))
+      design <- withr::with_seed(8, learner$as_design(200))$data
       expect_true(all(learner$predict(design)$inside))
       expect_true(all(abs(design$b - data$b[1]) <= 0.0100001))
     }
     learner$train(as_task(constant[c("a", "task", "score")], plain_space(1)))
-    design <- withr::with_seed(8, learner$as_design(200))
+    design <- withr::with_seed(8, learner$as_design(200))$data
     expect_true(all(learner$predict(design)$inside))
   }
 })
@@ -297,7 +298,7 @@ test_that("integers are decoded and levels of `by` have their own density", {
   learner <- LearnerSubspaceBox$new(density = "top_runs")$train(benchmark_task())
   model <- learner_model(learner)
   expect_named(model$kernels, model$levels)
-  design <- withr::with_seed(9, learner$as_design(3000))
+  design <- withr::with_seed(9, learner$as_design(3000))$data
   expect_named(design, c("optimizer", "learning_rate", "max_depth"))
   expect_type(design$max_depth, "integer")
   values <- data.table::copy(design)
@@ -324,7 +325,7 @@ test_that("sampling stays fast in a thin diagonal region and never hangs", {
   for (class in all_learners[2:3]) {
     learner <- class$new(density = "top_runs")$train(as_task(data, plain_space(5)))
     expect_lt(learner$volume, 1e-3)
-    time <- system.time(design <- withr::with_seed(11, learner$as_design(2000)))[["elapsed"]]
+    time <- system.time(design <- withr::with_seed(11, learner$as_design(2000))$data)[["elapsed"]]
     expect_lt(time, 3)
     expect_true(all(learner$predict(design)$inside))
   }
@@ -419,7 +420,7 @@ test_that("the draws work with mlr3 tuners as documented", {
   }
   run <- function(code) invisible(utils::capture.output(withr::with_seed(1, code)))
 
-  design <- learner$as_design(6)
+  design <- learner$as_design(6)$data
   one <- instance(space, bbotk::trm("none"))
   run(mlr3tuning::tnr("design_points", design = design, batch_size = 6)$optimize(one))
   expect_equal(one$archive$data[, names(design), with = FALSE], design)
@@ -447,7 +448,7 @@ test_that("each level of `by` uses its own density in all outputs", {
   data$score <- ifelse(data$kind == "low", -data$a, data$a)
   learner <- LearnerSubspaceBox$new(top_frac = 1, max_outlier_frac = 0, density = "top_runs")
   learner$train(as_task(data, by = "kind"))
-  drawn <- withr::with_seed(22, learner$as_design(4000))
+  drawn <- withr::with_seed(22, learner$as_design(4000))$data
   means <- tapply(drawn$a, drawn$kind, mean)
   expect_gt(means[["high"]], 0.55)
   expect_lt(means[["low"]], 0.45)

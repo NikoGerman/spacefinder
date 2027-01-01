@@ -5,7 +5,7 @@
 #' @export
 as_task_subspace.Archive <- function(x, target = NULL, direction = NULL, param_set = NULL,
                                      by = NULL, ...) {
-  check_unused(...length())
+  check_unused(...)
   import_archives(list(x), NULL, target, direction, param_set, by)
 }
 
@@ -13,7 +13,7 @@ as_task_subspace.Archive <- function(x, target = NULL, direction = NULL, param_s
 #' @export
 as_task_subspace.OptimInstance <- function(x, target = NULL, direction = NULL, param_set = NULL,
                                            by = NULL, ...) {
-  check_unused(...length())
+  check_unused(...)
   import_archives(list(get_archive(x, "`x`")), NULL, target, direction, param_set, by)
 }
 
@@ -25,7 +25,7 @@ as_task_subspace.AutoTuner <- as_task_subspace.OptimInstance
 #' @export
 as_task_subspace.list <- function(x, target = NULL, direction = NULL, param_set = NULL,
                                   by = NULL, ...) {
-  check_unused(...length())
+  check_unused(...)
   names <- names(x)
   if (length(x) == 0) {
     stop("`x` is an empty list. Supply one archive per past task.", call. = FALSE)
@@ -40,10 +40,20 @@ as_task_subspace.list <- function(x, target = NULL, direction = NULL, param_set 
   import_archives(archives, names, target, direction, param_set, by)
 }
 
-check_unused <- function(n) {
-  if (n > 0) {
-    stop("Unused argument(s) in `as_task_subspace()`. Check the argument names.", call. = FALSE)
+# For methods whose `...` must be empty. The arguments are not evaluated.
+check_unused <- function(...) {
+  if (...length() == 0) {
+    return(invisible())
   }
+  names <- names(substitute(list(...)))[-1]
+  names <- names[nzchar(names)]
+  if (length(names) == 0) {
+    stop("Unused argument without a name. Check the arguments.", call. = FALSE)
+  }
+  stop(
+    if (length(names) == 1) "Unused argument: " else "Unused arguments: ",
+    paste0("`", names, "`", collapse = ", "), ".", call. = FALSE
+  )
 }
 
 # the archive of an archive, a tuning instance or a trained AutoTuner

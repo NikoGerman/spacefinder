@@ -66,8 +66,8 @@ says so and the package uses R. The setting \code{solver} can change this:
 Both solve the same problem equally well. If configurations may be left out, they
 sometimes choose different ones, so the regions can differ a little.
 
-See \link{LearnerSubspace} for more on the settings, the results and how to copy a
-learner.
+See \link{LearnerSubspace} for more on the settings, the results and how to copy and
+save a learner.
 }
 
 \examples{
@@ -139,8 +139,8 @@ prepare the data, \code{\link[=resample_subspace]{resample_subspace()}} to check
   top_frac = 0.1,
   max_outlier_frac = 0.1,
   min_width = 0.01,
-  solver = "auto",
-  density = "uniform"
+  density = "uniform",
+  solver = "auto"
 )}
     \if{html}{\out{</div>}}
   }
@@ -153,11 +153,11 @@ past task to learn from, between 1e-6 and 1.}
 configurations that the ellipsoid may leave out, between 0 (none) and 0.5.}
       \item{\code{min_width}}{(\code{numeric(1)}) Smallest width of the ellipsoid in every
 direction, as a share of the range of a hyperparameter, between 1e-4 and 1.}
-      \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
-"Solver".}
       \item{\code{density}}{(\code{character(1)}) How \verb{$as_sampler()} and \verb{$as_design()} draw:
 \code{"uniform"} (evenly) or \code{"top_runs"} (half of the configurations close to
 past top runs). See the section "Density" of \link{LearnerSubspace}.}
+      \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
+"Solver".}
     }
     \if{html}{\out{</div>}}
   }

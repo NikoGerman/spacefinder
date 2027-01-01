@@ -18,10 +18,11 @@ grey. It needs the same hyperparameters, \code{by} column and levels.}
 \item{parameters}{(\code{character()} or \code{NULL}) Hyperparameters to show. With
 \code{NULL} all of them, but at most the first 5.}
 
-\item{level}{(\code{character(1)} or \code{NULL}) A value of the \code{by} column. Required
+\item{level}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) A value of the \code{by} column. Required
 with three or more hyperparameters, otherwise \code{NULL} shows all values.}
 
-\item{...}{For \code{plot()}, the arguments of \code{autoplot()}. Otherwise ignored.}
+\item{...}{For \code{plot()}, the arguments of \code{autoplot()}. For \code{autoplot()}, must
+be empty.}
 }
 \value{
 A \code{ggplot} object. \code{plot()} returns it invisibly.

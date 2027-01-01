@@ -22,7 +22,7 @@ tune_subspace(
 two past tasks.}
 
 \item{learners}{A learner or a list of learners, for example to compare
-shapes. The names of the list appear in the column \code{shape}; without names,
+shapes. The names of the list appear in the column \code{learner}; without names,
 the class without "LearnerSubspace" is used.}
 
 \item{top_frac, max_outlier_frac}{(\code{numeric()} or \code{NULL}) Values to try for
@@ -49,14 +49,16 @@ task.}
 A \code{TuneSubspace} object, a list with
 \itemize{
 \item \code{results}, a \code{data.table} with one row per combination, best first:
-\code{shape}, \code{top_frac}, \code{max_outlier_frac}, \code{density}, \code{mean_regret},
-\code{median_regret}, \code{regret_full} (mean regret in the whole search space), \code{median_gain} with
-its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{coverage} and
-\code{volume}.
+\code{learner} (the name from \code{learners}), \code{shape} (\code{"box"}, \code{"ellipsoid"} or
+\code{"parallelotope"}, as in \link{coef.LearnerSubspace}), \code{top_frac},
+\code{max_outlier_frac}, \code{density}, \code{mean_regret}, \code{median_regret},
+\code{mean_regret_full} (mean regret in the whole search space), \code{median_gain}
+with its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{coverage}
+and \code{volume}.
 \item \code{best}, its first row.
 \item \code{learner}, the best learner, trained on \strong{all} tasks and ready to use.
-\item \code{kinds}, the kind of region (\code{"Box"}, \code{"Ellipsoid"} or \code{"Parallelotope"}) of
-each name in the column \code{shape}.
+\item \code{n_evals}, as given.
+\item \code{folds}, the group in which each task was left out, named by task.
 }
 }
 \description{

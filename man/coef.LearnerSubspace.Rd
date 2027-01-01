@@ -9,10 +9,11 @@
 \arguments{
 \item{object}{A trained \link{LearnerSubspace}.}
 
-\item{...}{Ignored.}
+\item{...}{Must be empty.}
 }
 \value{
-A \code{data.table} with one row per region and the columns
+A \code{data.table} with one row per part of a region. Today every level has
+one part; later versions may learn several. The columns are
 \itemize{
 \item \code{level}: value of the \code{by} column (only if the task has one),
 \item \code{shape}: \code{"box"}, \code{"parallelotope"} or \code{"ellipsoid"},
