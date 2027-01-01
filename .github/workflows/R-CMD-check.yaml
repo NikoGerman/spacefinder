@@ -30,6 +30,8 @@ jobs:
           - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,   r: 'release'}
           - {os: ubuntu-latest,   r: 'oldrel-1'}
+          # the oldest version that DESCRIPTION allows
+          - {os: ubuntu-latest,   r: '4.1'}
           # the C compiler fails, so the package must fall back to its solver in R
           - {os: ubuntu-latest,   r: 'release', without-c: 'true'}
 

@@ -7,7 +7,7 @@ Start of a rewrite towards 1.0.0.
 * The previous implementation (learners, task class, methods, plots and
   vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
   The new API replaces them.
-* R 4.3.0 or later is now required.
+* R 4.1.0 or later is now required.
 
 ## Documentation
 
