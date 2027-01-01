@@ -10,6 +10,10 @@
 # "internal" is paradox's scale: log-scale parameters are logged. See the
 # methods of `LearnerSubspace` for the arguments; `model` is the fitted model.
 
+# Marks limits that were learned. Otherwise as_task_subspace() would take them for
+# the whole search space, and the next region could never be wider.
+learned_tag <- "learned_region"
+
 region_search_space <- function(model, level = NULL) {
   chosen <- chosen_level(model, level)
   if (is.null(model$by) || !is.null(chosen)) {
@@ -85,9 +89,10 @@ bounding_param_set <- function(region, spec) {
   domains <- lapply(spec$ids, function(id) {
     limit <- limits[[id]]
     if (spec$integer[[id]]) {
-      return(paradox::p_int(limit[1], limit[2], logscale = spec$logscale[[id]]))
+      return(paradox::p_int(limit[1], limit[2], logscale = spec$logscale[[id]],
+        tags = learned_tag))
     }
-    paradox::p_dbl(limit[1], limit[2], logscale = spec$logscale[[id]])
+    paradox::p_dbl(limit[1], limit[2], logscale = spec$logscale[[id]], tags = learned_tag)
   })
   paradox::ParamSet$new(stats::setNames(domains, spec$ids))
 }

@@ -11,6 +11,9 @@ Start of a rewrite towards 1.0.0.
 
 ## New features
 
+* `as_task_subspace()` accepts 'mlr3' and 'bbotk' tuning instances, their
+  archives, trained `AutoTuner`s and named lists of these, so past runs no longer
+  need to be put into a table by hand.
 * Learned regions can be handed to 'mlr3' tuners. `$as_search_space()` returns a
   search space for any tuner and keeps the shape of the region,
   `$as_sampler()` returns a sampler for hyperband, `$as_design()` returns

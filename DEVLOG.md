@@ -323,3 +323,29 @@ calls outside (up to a third of them if an integer has only five values).
 pipelines must be in the names from the start. And the archive of mlr3tuning shows
 the real values only with `unnest = "x_domain"`; a first test missed this,
 because `all(NULL >= 1)` is `TRUE`.
+
+## Iteration 9: archive import (1 January 2027)
+
+**Planned:** `as_task_subspace()` for tuning archives, tuning instances,
+`AutoTuner`s and named lists of them, so that tune, import, learn and tune again
+takes under 15 lines.
+
+**What happened:** all work, and the loop in the README takes 12 lines. The methods
+only read fields of the objects, so there is no new dependency. Values come from
+`x_domain`, never from the archive columns, which are logged for log scales. A
+learned or otherwise transformed search space needs `param_set`. With hyperband,
+only evaluations with the highest budget are used, and budget parameters are not
+compared between archives. A task of a list with only failed runs is an error
+rather than being dropped. Asynchronous archives are tested with a stand-in,
+because a real one needs a Redis server.
+
+**What the review found:** no wrong values. But runs searched inside a learned box
+looked like any other runs, so the next region could never become wider than the
+box. Learned limits now carry the tag `"learned_region"`, and the import asks for the
+original search space. Several messages now say what to do, for example for a
+hyperparameter that depends on another one.
+
+**Example:** hyperband on `sonar` with `xval` as budget gave 35 evaluations, of
+which 8 had the highest budget and were imported. A second round inside the
+learned ellipsoid, imported together with the first and `param_set`, gave 16 of
+70.

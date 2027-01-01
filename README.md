@@ -68,6 +68,30 @@ This part needs the packages mlr3tuning, mlr3learners and e1071.
 `LearnerSubspaceParallelotope` a tilted box. For hyperband, first configurations and more, see the help page
 `?LearnerSubspace`.
 
+## From mlr3 archives
+
+If you tune with 'mlr3', there is no table to build. Tune some past tasks, import
+the results, learn a region and search only there on a new task:
+
+```r
+library(spacefinder)
+library(mlr3tuning)
+space <- paradox::ps(cp = paradox::p_dbl(1e-4, 0.1, logscale = TRUE),
+  minsplit = paradox::p_int(2, 64, logscale = TRUE))
+tune_tree <- function(data, search_space, n) {
+  tune(tnr("random_search"), tsk(data), lrn("classif.rpart"), rsmp("cv", folds = 3),
+    msr("classif.ce"), term_evals = n, search_space = search_space)
+}
+past <- list(cancer = tune_tree("breast_cancer", space, 30),
+  credit = tune_tree("german_credit", space, 30))
+learner <- LearnerSubspaceBox$new(top_frac = 0.2)$train(as_task_subspace(past))
+tune_tree("sonar", learner$as_search_space(), 10)
+```
+
+A tuning instance, its archive and a trained `AutoTuner` all work. To learn from
+later rounds inside a learned region as well, also give the original search space:
+`as_task_subspace(..., param_set = space)`.
+
 ## Status
 
 The package is being rewritten towards version 1.0.0, so details may
