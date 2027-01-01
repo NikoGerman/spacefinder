@@ -238,6 +238,17 @@ Mean regret by outlier share, averaged over algorithms and shapes, `top_frac` = 
 - **Regions do not always help.** For random forests and nearest neighbours the good areas differ between data sets. The region is then large (77 and 89% of the space) and still loses the best area of some data sets. The documentation must say so and point to `tune_subspace()`.
 - **A stricter default** (`top_frac` = `max_outlier_frac` = 0.05) looked slightly better in iteration 10. On the four new setups it is not (gain 0.000, -0.017 to 0.019 with 5 configurations; 0.005, -0.006 to 0.017 with 20). The defaults stay.
 
+**Transfer benchmark with Bayesian optimisation (iteration 14). Rules fixed before the first run:**
+
+- **Question:** does a region still help if the tuner is Bayesian optimisation (mlr3mbo with a Gaussian process), which finds good areas by itself? And is it better to search only the region, or to start there and then search everywhere?
+- **Data:** the seven algorithms of `data-raw/density_result.R`; at most 15 data sets per algorithm, drawn with seed 1. For each, the region is learned from all *other* data sets of the algorithm, with default settings.
+- **Objective:** a random forest (ranger) fitted to the real runs of the left-out data set, so that any configuration can be evaluated. This is the usual way (surrogate benchmark), and smoother or rougher than real training. Data sets whose forest explains less than half of the variance (out of bag) are left out and counted.
+- **Ways:** (1) random search, whole space; (2) Bayesian optimisation, whole space; (3) random search in the box; (4) Bayesian optimisation in the box; (5) Bayesian optimisation in the ellipsoid; (6) Bayesian optimisation in the whole space, started with draws from the box with `top_runs`; (7) only draws from the box with `top_runs`.
+- **Budget:** 30 evaluations, of which the first `max(6, 2 * p)` are the start design; 3 repetitions. The ways share seeds.
+- **Measure:** regret after 5, 10, 20 and 30 evaluations: 0 = best value of the forest found on a large sample and by all ways, 1 = median of the past configurations. Averaged over repetitions, then compared per data set.
+- **Main comparisons:** (4) with (2), and (6) with (2), after 10 and after 30 evaluations: median gain with a 95% interval, and share of data sets with a gain. Everything else is description.
+- Results are reported whatever they are. Defaults are not changed because of them.
+
 ## 7. Iterations
 
 Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI. Size is relative effort: S, M, L.
