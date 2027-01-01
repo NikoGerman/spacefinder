@@ -227,6 +227,7 @@ test_that("clipped volumes are exact where the answer is simple", {
 })
 
 test_that("clipped volumes match known values within 1.5%", {
+  skip_on_cran()
   close <- function(region, volume) {
     expect_equal(region_volume(region), volume, tolerance = 0.015)
   }

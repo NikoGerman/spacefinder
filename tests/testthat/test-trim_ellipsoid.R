@@ -148,6 +148,7 @@ test_that("points without an extent in some direction work", {
 })
 
 test_that("large problems work", {
+  skip_on_cran()
   points <- withr::with_seed(5, random_points(5000, 10, "cluster"))
   kept <- trim_ellipsoid(points$u, points$weight, 0.1, 0.01)
   expect_lte(sum(points$weight[!kept]), 0.1 + 2e-9)

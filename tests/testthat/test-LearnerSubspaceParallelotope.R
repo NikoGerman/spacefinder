@@ -133,6 +133,7 @@ test_that("a constant column gets the minimum width, also at a bound", {
 })
 
 test_that("very few points and many hyperparameters work", {
+  skip_on_cran()
   one <- parallelotope(min_width = 0.02)
   one$train(plain_task(data.frame(x = 0.4, y = 0.7), unit_space(x = 1, y = 2)))
   expect_equal(one$volume, 0.02^2, tolerance = 1e-5)

@@ -137,6 +137,7 @@ test_that("an integer box with a single value works", {
 })
 
 test_that("the sampler is uniform in the region and on the internal scale", {
+  skip_on_cran()
   for (region in hand_made(c("a", "k"))) {
     param_set <- paradox::ps(
       a = paradox::p_dbl(1e-3, 1, logscale = TRUE), k = paradox::p_int(1, 1e6)
@@ -286,6 +287,7 @@ run_bbotk <- function(optimizer, search_space, domain, n) {
 }
 
 test_that("random search, grid search and first configurations run in the region", {
+  skip_on_cran()
   skip_if_not_installed("bbotk")
   optimizers <- paradox::ps(optimizer = paradox::p_fct(c("Adam", "RMSprop", "SGD")))
   # the bounds on the original scale
@@ -315,6 +317,7 @@ test_that("random search, grid search and first configurations run in the region
 })
 
 test_that("a decision tree is tuned inside a region, also with hyperband", {
+  skip_on_cran()
   skip_if_not_installed("mlr3tuning")
   skip_if_not_installed("mlr3hyperband")
   skip_if_not_installed("rpart")

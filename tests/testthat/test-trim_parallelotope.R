@@ -313,6 +313,7 @@ test_that("trimming works for points without an extent in some direction", {
 })
 
 test_that("large problems work", {
+  skip_on_cran()
   u <- withr::with_seed(11, random_set(3000, 8, "cluster"))
   u[1:200, ] <- withr::with_seed(12, runif(1600))
   kept <- trim_parallelotope(u, rep(1 / 3000, 3000), 0.1, 0.01)

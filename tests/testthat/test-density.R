@@ -88,6 +88,7 @@ test_that("the density is the one of the formula and integrates to 1", {
 })
 
 test_that("draws follow half the density and half the uniform distribution", {
+  skip_on_cran()
   grid <- midpoints(250)
   # 6 x 6 cells of the cube
   cell <- function(z) {
@@ -215,6 +216,7 @@ test_that("units do not matter", {
 })
 
 test_that("even draws are the default and have not changed", {
+  skip_on_cran()
   task <- as_task(diagonal_runs())
   for (class in all_learners) {
     learner <- class$new()$train(task)
@@ -254,6 +256,7 @@ test_that("search spaces say that the density has no effect", {
 })
 
 test_that("learners saved before the setting existed draw evenly", {
+  skip_on_cran()
   data <- diagonal_runs()
   learner <- LearnerSubspaceBox$new()$train(as_task(data))
   private <- learner$.__enclos_env__$private
@@ -316,6 +319,7 @@ test_that("integers are decoded and levels of `by` have their own density", {
 })
 
 test_that("sampling stays fast in a thin diagonal region and never hangs", {
+  skip_on_cran()
   data <- diagonal_runs(p = 5, n = 70, noise = 0.005)
   for (class in all_learners[2:3]) {
     learner <- class$new(density = "top_runs")$train(as_task(data, plain_space(5)))
@@ -371,6 +375,7 @@ test_that("held-out runs are weighted by the density", {
 })
 
 test_that("tune_subspace compares both values on the same regions", {
+  skip_on_cran()
   task <- as_task(diagonal_runs(n = 30, n_tasks = 3))
   learner <- LearnerSubspaceBox$new()
   tuned <- tune_subspace(task, learner, top_frac = c(0.1, 0.3), density = c("uniform", "top_runs"))

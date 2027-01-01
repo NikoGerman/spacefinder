@@ -61,6 +61,7 @@ test_that("with one parameter the box is the smallest possible", {
 })
 
 test_that("with more parameters the box is close to the smallest possible", {
+  skip_on_cran()
   withr::with_seed(2, ratio <- list(excess(90, 13, 2), excess(24, 9, 3)))
   for (r in ratio) {
     expect_gte(min(r), 1 - 1e-9)
@@ -166,6 +167,7 @@ test_that("nothing is left out without a gain", {
 })
 
 test_that("large problems work", {
+  skip_on_cran()
   points <- withr::with_seed(5, random_points(5000, 10, "uniform"))
   for (limit in c(0.1, 0.5)) {
     kept <- trim(points, limit)

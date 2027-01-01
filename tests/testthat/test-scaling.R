@@ -193,6 +193,7 @@ test_that("every integer survives, on linear and log scale", {
 })
 
 test_that("paradox decodes log(k + 0.5) to k", {
+  skip_on_cran()
   k <- 0:1000
   space <- ps(k = p_int(0, 1000, logscale = TRUE))
   decoded <- transpose(space, data.table::data.table(k = log(k + 0.5)))
@@ -226,6 +227,7 @@ test_that("continuous integer coordinates decode to the same integer", {
 })
 
 test_that("the transformation is identical to paradox's", {
+  skip_on_cran()
   for (bounds in list(c(0, 700), c(1, 100), c(90, 1e5), c(1, .Machine$integer.max))) {
     space <- ps(
       int = p_int(bounds[1], bounds[2], logscale = TRUE),
@@ -241,6 +243,7 @@ test_that("the transformation is identical to paradox's", {
 })
 
 test_that("results agree with paradox's own transformation", {
+  skip_on_cran()
   withr::with_seed(2, {
     for (i in 1:20) {
       p <- sample(1:4, 1)

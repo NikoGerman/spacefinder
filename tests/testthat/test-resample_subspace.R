@@ -231,6 +231,7 @@ test_that("wrong input gives a clear error", {
 })
 
 test_that("all shapes can be compared", {
+  skip_on_cran()
   data <- peaks(c(0.2, 0.3, 0.4), n = 21)
   data$z <- data$x
   task <- as_task_subspace(data, target = "y", direction = "maximize", task_col = "task",
@@ -242,6 +243,7 @@ test_that("all shapes can be compared", {
 })
 
 test_that("the output says if the winner brings no clear benefit", {
+  skip_on_cran()
   # the results have nothing to do with x
   data <- peaks(rep(0.5, 12), n = 21)
   data$y <- withr::with_seed(3, runif(nrow(data)))

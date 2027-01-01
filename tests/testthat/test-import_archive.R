@@ -185,6 +185,7 @@ test_that("`by` takes a factor or logical parameter", {
 })
 
 test_that("tune, learn, tune again inside the region", {
+  skip_on_cran()
   first <- run(n = 40)
   for (learner in list(
     LearnerSubspaceEllipsoid$new(top_frac = 0.3), LearnerSubspaceBox$new(top_frac = 0.3)
