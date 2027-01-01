@@ -70,6 +70,12 @@ jobs:
           echo "@exit /b 0" > "$HOME/stub/checkbashisms.bat"
           cygpath -w "$HOME/stub" >> "$GITHUB_PATH"
 
+      # needs the compiler: building the vignettes installs the package, and in a git
+      # checkout `configure` stops without one
+      - name: Build the package
+        if: matrix.config.without-c
+        run: R CMD build .
+
       - name: Disable the C compiler
         if: matrix.config.without-c
         run: |
@@ -83,7 +89,6 @@ jobs:
         env:
           _R_CHECK_CRAN_INCOMING_: false
         run: |
-          R CMD build .
           R CMD check --as-cran --no-manual spacefinder_*.tar.gz
           cat spacefinder.Rcheck/00install.out
           grep -q "could not be compiled" spacefinder.Rcheck/00install.out
