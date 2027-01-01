@@ -11,6 +11,11 @@ Start of a rewrite towards 1.0.0.
 
 ## New features
 
+* The new setting `density` of all learners chooses how `$as_sampler()` and
+  `$as_design()` draw configurations: evenly from the region (`"uniform"`, the default)
+  or half of them close to past top runs (`"top_runs"`). It replaces the former
+  `augment()` methods. `resample_subspace()` takes it into account, and
+  `tune_subspace()` can compare both values.
 * `resample_subspace()` checks a region on past tasks that were left out when it
   was learned: regret, coverage and volume, with intervals. `tune_subspace()`
   uses it to choose the shape and the settings.

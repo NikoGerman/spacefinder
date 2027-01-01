@@ -10,6 +10,7 @@ tune_subspace(
   learners,
   top_frac = NULL,
   max_outlier_frac = NULL,
+  density = NULL,
   folds = NULL,
   n_evals = 5
 )
@@ -28,6 +29,10 @@ the class without "LearnerSubspace" is used.}
 each learner, see \link{LearnerSubspace}. With \code{NULL}, each learner keeps its own
 value. All other settings of a learner are kept.}
 
+\item{density}{(\code{character()} or \code{NULL}) Likewise: \code{"uniform"}, \code{"top_runs"} or both.
+It changes only how configurations are drawn, not the region. Its regret therefore
+applies to \verb{$as_sampler()} and \verb{$as_design()}, not to \verb{$as_search_space()}.}
+
 \item{folds}{(\code{integer(1)} or \code{NULL}) With \code{NULL}, one task is left out at a
 time. With a number between 2 and the number of tasks, the tasks are split
 at random into that many groups and one group is left out at a time. This is
@@ -44,8 +49,8 @@ task.}
 A \code{TuneSubspace} object, a list with
 \itemize{
 \item \code{results}, a \code{data.table} with one row per combination, best first:
-\code{shape}, \code{top_frac}, \code{max_outlier_frac}, \code{mean_regret}, \code{median_regret},
-\code{regret_full} (mean regret in the whole search space), \code{median_gain} with
+\code{shape}, \code{top_frac}, \code{max_outlier_frac}, \code{density}, \code{mean_regret},
+\code{median_regret}, \code{regret_full} (mean regret in the whole search space), \code{median_gain} with
 its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{coverage} and
 \code{volume}.
 \item \code{best}, its first row.
@@ -59,7 +64,7 @@ few random configurations come closest to the best known result on tasks it
 has not seen (0 = best known result, 1 = median configuration).
 }
 \details{
-All combinations of the learners, \code{top_frac} and \code{max_outlier_frac} are
+All combinations of the learners, \code{top_frac}, \code{max_outlier_frac} and \code{density} are
 compared on the same groups of held-out tasks. Missing values are treated as
 in \code{summary()} of \code{\link[=resample_subspace]{resample_subspace()}}: a held-out task with no run inside the
 region counts as "no gain", and tasks on which tuning hardly matters are left

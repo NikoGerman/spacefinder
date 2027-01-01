@@ -110,10 +110,14 @@ LearnerSubspaceEllipsoid <- R6::R6Class("LearnerSubspaceEllipsoid",
     #'   direction, as a share of the range of a hyperparameter, between 1e-4 and 1.
     #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
     #'   "Solver".
+    #' @param density (`character(1)`) How `$as_sampler()` and `$as_design()` draw:
+    #'   `"uniform"` (evenly) or `"top_runs"` (half of the configurations close to
+    #'   past top runs). See the section "Density" of [LearnerSubspace].
     initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01,
-                          solver = "auto") {
+                          solver = "auto", density = "uniform") {
       values <- list(
-        top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width
+        top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width,
+        density = density
       )
       check_common_settings(values)
       super$initialize(

@@ -15,7 +15,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 8 mlr3 outputs
 - [x] 9 Archive import
 - [x] 10 Validation
-- [ ] 11 Densities
+- [x] 11 Densities
 - [ ] 12 Methods and plots
 - [ ] 13 Documentation
 - [ ] 14 0.9.0 release candidate

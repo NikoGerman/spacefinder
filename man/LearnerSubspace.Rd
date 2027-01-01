@@ -36,6 +36,10 @@ for your own data.
 the range of a hyperparameter. It keeps the region from collapsing if all
 good configurations share one value. The default is 0.01, the smallest
 possible value 0.0001.
+\item \code{density}: how \verb{$as_sampler()} and \verb{$as_design()} draw configurations from the
+region. With \code{"uniform"} (the default), they are spread evenly. With
+\code{"top_runs"}, half of them lie close to past top runs. See the section
+"Density".
 }
 
 Every past task has the same influence, no matter how many runs it has. The
@@ -45,6 +49,16 @@ whole tasks can be left out.
 Hyperparameters are compared on the scale of the search space: ranges are
 relative to the bounds, and parameters with \code{logscale = TRUE} are logged. The
 result therefore does not depend on units.
+}
+
+\section{When does a region help?}{
+If good configurations lie in a similar place on most tasks, and if you can only try
+a few configurations on the new one. In tests on real data, regions helped clearly for
+support vector machines, XGBoost, the elastic net and decision trees. For random
+forests and nearest neighbours they were on average worse than the whole search
+space, because the best settings differ between data sets. A learned region that
+covers most of the search space (\verb{$volume} above about 0.75) is a warning sign. Check
+your own past tasks with \code{\link[=resample_subspace]{resample_subspace()}}.
 
 If the task has a \code{by} column, a separate region is learned for each of its
 values, and the outlier limit applies to each region.
@@ -79,7 +93,7 @@ the model yourself.
 ellipsoid they are denser in some directions. Where a region reaches beyond
 the limits of the search space, \verb{$as_search_space()} moves values to the
 nearest part inside, so configurations on a limit are more frequent.
-\verb{$as_sampler()} and \verb{$as_design()} draw evenly.
+\verb{$as_sampler()} and \verb{$as_design()} draw evenly, unless \code{density = "top_runs"}.
 
 \strong{Integers} are rounded at the very end. For a tilted region, \verb{$predict()} can
 then call a configuration outside. This is frequent if an integer has only a
@@ -103,6 +117,62 @@ column. For the other cases, use
 \code{paradox::generate_design_random(space, n)$data}.
 }
 
+\section{Density}{
+With \code{density = "top_runs"}, each configuration is drawn in one of two ways, each
+with probability one half:
+\itemize{
+\item evenly from the region, as with \code{"uniform"}, or
+\item close to one of the top runs of the past tasks that lie in the region. The best
+runs of each task are chosen most often, and all tasks count the same, apart from
+their top runs outside the region. How close depends on how far the top runs are
+spread and on how many there are.
+}
+
+The even half is a safeguard: if the new task differs from the past ones, the rest of
+the region is still searched. The region itself is the same for both values. Train
+again after changing the setting.
+
+\strong{Does it help?} It was measured on real tuning runs, on 162 pairs of an algorithm
+and a data set, each time without using the data set for learning.
+
+With 5 random configurations, \code{"top_runs"} was better than \code{"uniform"} on about 80\% of
+them, with 20 on 77 to 82\%, depending on the shape. Decision trees gained most. For
+the elastic net (glmnet) there was no gain, but hardly any loss either.
+
+Use \code{\link[=tune_subspace]{tune_subspace()}} with \code{density = c("uniform", "top_runs")} to compare both on your
+own past tasks.
+
+\strong{How to use it.} Only \verb{$as_sampler()} and \verb{$as_design()} use the density. With
+\verb{$as_search_space()} and \verb{$as_param_set()} the tuner decides itself where to search,
+and a message says so. In the following code, \code{space} is your original search space
+and \code{instance} a tuning instance with \code{search_space = space}.
+
+Random search: draw all configurations at once and evaluate them.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3tuning)
+tuner <- tnr("design_points", design = learner$as_design(20))
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+
+Hyperband: pass the sampler. Here the search space also contains the budget.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3hyperband)
+tuner <- tnr("hyperband", sampler = learner$as_sampler())
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+
+Bayesian optimization (needs the package mlr3mbo, and usually DiceKriging): evaluate some configurations
+first. The tuner then starts from their results instead of its own first
+configurations. They count towards the limit of the terminator. Afterwards it
+searches all of \code{space}, not only the region.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3mbo)
+tuner <- tnr("mbo")
+instance$eval_batch(learner$as_design(10))
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+}
+
 \section{Copies}{
 \code{other <- learner} gives the same learner a second name, so training one also
 changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy.
@@ -113,6 +183,21 @@ changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy
 learner <- LearnerSubspaceBox$new(top_frac = 0.05)
 learner$param_set$values$max_outlier_frac <- 0.2
 learner
+
+# draw half of the configurations close to past top runs
+learner$param_set$values$density <- "top_runs"
+task <- as_task_subspace(
+  svm_runs,
+  target = "auc",
+  direction = "maximize",
+  param_set = paradox::ps(
+    cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+  ),
+  task_col = "task"
+)
+learner$train(task)
+plot(learner$as_design(500), pch = 16, cex = 0.5)
 }
 \seealso{
 \code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data.
@@ -294,8 +379,9 @@ is one, because each value has its own bounds.}
 \if{html}{\out{<a id="method-LearnerSubspace-as_sampler"></a>}}
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-as_sampler}{}}}
 \subsection{\code{LearnerSubspace$as_sampler()}}{
-  A sampler that draws configurations evenly from the region, for hyperband
-and other functions that accept a \link[paradox:Sampler]{paradox::Sampler}. Its values are on
+  A sampler that draws configurations from the region, for hyperband and other
+functions that accept a \link[paradox:Sampler]{paradox::Sampler}. They are spread evenly or, with
+\code{density = "top_runs"}, half of them lie close to past top runs. Its values are on
 the scale that paradox uses internally, that is, logged for parameters with
 \code{logscale = TRUE}. \verb{$sample(n)$transpose()} returns them on the original
 scale. Use it only with a search space that has the same log scales, not
@@ -324,7 +410,8 @@ the original search space.
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-as_design}{}}}
 \subsection{\code{LearnerSubspace$as_design()}}{
   Random configurations from the region, to try first on a new task. They
-suit the tuner \code{design_points} together with your own search space.
+suit the tuner \code{design_points} together with your own search space. They are
+drawn as by \verb{$as_sampler()}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{LearnerSubspace$as_design(n, level = NULL)}

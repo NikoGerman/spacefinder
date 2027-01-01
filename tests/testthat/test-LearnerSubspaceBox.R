@@ -251,7 +251,7 @@ test_that("predict() explains wrong input", {
 test_that("settings are validated when created, changed and used", {
   learner <- box(top_frac = 0.2, max_outlier_frac = 0, min_width = 0.05)
   expect_identical(learner$param_set$values,
-    list(top_frac = 0.2, max_outlier_frac = 0, min_width = 0.05))
+    list(top_frac = 0.2, max_outlier_frac = 0, min_width = 0.05, density = "uniform"))
   for (bad in list(0, -0.1, 1.1, NA_real_, c(0.1, 0.2), "a", NULL)) {
     expect_error(box(top_frac = bad), "top_frac")
     expect_error(box(min_width = bad), "min_width")

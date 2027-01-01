@@ -25,6 +25,12 @@
 #' runs. Their difference is the `gain`: positive values mean that the region
 #' helps.
 #'
+#' With the setting `density = "top_runs"`, the runs inside the region are not equally
+#' likely. Half of the probability is spread evenly over them, the other half follows the
+#' density that the learner draws from, see [LearnerSubspace]. Runs close to good
+#' configurations of the other tasks are then picked more often. This takes longer with
+#' very large tables (about 5 seconds for 40,000 runs and 20 tasks).
+#'
 #' This assumes that the past runs were spread over the search space more or less
 #' at random, as with random search or a grid. Runs from Bayesian optimization
 #' crowd the good areas, which makes the full search space look better than it
@@ -103,7 +109,8 @@ resample_subspace <- function(task, learner, folds = NULL, n_evals = 5) {
   prep <- prepare_resample(task, folds)
   learner <- untrained_copy(learner)
   top_frac <- learner$param_set$values$top_frac
-  results <- evaluate_learner(prep, learner, n_evals, top_rows(prep, top_frac))
+  models <- train_folds(prep, learner)
+  results <- evaluate_models(prep, models, n_evals, top_rows(prep, top_frac))
   structure(
     list(results = results, folds = prep$folds, learner = learner),
     class = "ResampleSubspace"
@@ -170,7 +177,7 @@ print.ResampleSubspace <- function(x, ...) {
 #' has not seen (0 = best known result, 1 = median configuration).
 #'
 #' @details
-#' All combinations of the learners, `top_frac` and `max_outlier_frac` are
+#' All combinations of the learners, `top_frac`, `max_outlier_frac` and `density` are
 #' compared on the same groups of held-out tasks. Missing values are treated as
 #' in `summary()` of [resample_subspace()]: a held-out task with no run inside the
 #' region counts as "no gain", and tasks on which tuning hardly matters are left
@@ -201,12 +208,15 @@ print.ResampleSubspace <- function(x, ...) {
 #' @param top_frac,max_outlier_frac (`numeric()` or `NULL`) Values to try for
 #'   each learner, see [LearnerSubspace]. With `NULL`, each learner keeps its own
 #'   value. All other settings of a learner are kept.
+#' @param density (`character()` or `NULL`) Likewise: `"uniform"`, `"top_runs"` or both.
+#'   It changes only how configurations are drawn, not the region. Its regret therefore
+#'   applies to `$as_sampler()` and `$as_design()`, not to `$as_search_space()`.
 #' @param n_evals (`integer(1)`) Number of random configurations tried on the new
 #'   task.
 #' @return A `TuneSubspace` object, a list with
 #'   * `results`, a `data.table` with one row per combination, best first:
-#'     `shape`, `top_frac`, `max_outlier_frac`, `mean_regret`, `median_regret`,
-#'     `regret_full` (mean regret in the whole search space), `median_gain` with
+#'     `shape`, `top_frac`, `max_outlier_frac`, `density`, `mean_regret`,
+#'     `median_regret`, `regret_full` (mean regret in the whole search space), `median_gain` with
 #'     its 95% interval `gain_lower` and `gain_upper`, and mean `coverage` and
 #'     `volume`.
 #'   * `best`, its first row.
@@ -229,29 +239,39 @@ print.ResampleSubspace <- function(x, ...) {
 #' tuned
 #' tuned$learner$as_search_space()
 tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NULL,
-                          folds = NULL, n_evals = 5) {
+                          density = NULL, folds = NULL, n_evals = 5) {
   check_resample_task(task)
   learners <- name_learners(learners)
   checkmate::assert_numeric(top_frac, min.len = 1, any.missing = FALSE, null.ok = TRUE)
   checkmate::assert_numeric(max_outlier_frac, min.len = 1, any.missing = FALSE, null.ok = TRUE)
+  checkmate::assert_character(density, min.len = 1, any.missing = FALSE, null.ok = TRUE)
   n_evals <- checkmate::assert_count(n_evals, positive = TRUE, coerce = TRUE)
 
   # all settings are checked before the first training
   candidates <- list()
   for (shape in names(learners)) {
     own <- learners[[shape]]$param_set$values
+    densities <- if (is.null(density)) density_setting(own) else unique(density)
+    # `density` varies fastest, see below
     grid <- expand.grid(
+      density = densities,
       max_outlier_frac = if (is.null(max_outlier_frac)) own$max_outlier_frac else unique(max_outlier_frac),
-      top_frac = if (is.null(top_frac)) own$top_frac else unique(top_frac)
+      top_frac = if (is.null(top_frac)) own$top_frac else unique(top_frac),
+      stringsAsFactors = FALSE
     )
     for (i in seq_len(nrow(grid))) {
       learner <- untrained_copy(learners[[shape]])
       values <- learner$param_set$values
       values$top_frac <- grid$top_frac[i]
       values$max_outlier_frac <- grid$max_outlier_frac[i]
+      if (!is.null(density)) values$density <- grid$density[i]
       check_common_settings(values)
       learner$param_set$values <- values
-      candidates <- c(candidates, list(list(shape = shape, learner = learner)))
+      candidates <- c(candidates, list(list(
+        shape = shape, learner = learner, density = grid$density[i],
+        # the first candidate with the same regions
+        region = length(candidates) + 1 - (i - 1) %% length(densities)
+      )))
     }
   }
 
@@ -259,19 +279,32 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   # the best configurations depend on `top_frac` only, so they are found once
   fracs <- vapply(candidates, function(x) x$learner$param_set$values$top_frac, numeric(1))
   tops <- lapply(unique(fracs), function(frac) top_rows(prep, frac))
-  results <- data.table::rbindlist(lapply(seq_along(candidates), function(i) {
+  # the regions do not depend on the density, so they are learned once for all densities
+  regions <- vapply(candidates, function(x) x$region, numeric(1))
+  densities <- vapply(candidates, function(x) x$density, character(1))
+  rows <- vector("list", length(candidates))
+  for (i in seq_along(candidates)) {
     learner <- candidates[[i]]$learner
-    evaluated <- evaluate_learner(prep, learner, n_evals, tops[[match(fracs[i], unique(fracs))]])
+    if (regions[i] == i) {
+      same <- which(regions == i)
+      # a model with the density also contains everything for even draws
+      fullest <- same[which.max(densities[same] == "top_runs")]
+      models <- train_folds(prep, candidates[[fullest]]$learner)
+    }
+    used <- if (densities[i] == "top_runs") models else lapply(models, without_kernels)
+    evaluated <- evaluate_models(prep, used, n_evals, tops[[match(fracs[i], unique(fracs))]])
     overall <- summarise_tasks(average_by_task(evaluated))
-    data.table::data.table(
+    rows[[i]] <- data.table::data.table(
       shape = candidates[[i]]$shape,
       top_frac = fracs[i],
       max_outlier_frac = learner$param_set$values$max_outlier_frac,
+      density = densities[i],
       overall[, c("mean_regret", "median_regret"), with = FALSE],
       regret_full = overall$mean_regret_full,
       overall[, c("median_gain", "gain_lower", "gain_upper", "coverage", "volume"), with = FALSE]
     )
-  }))
+  }
+  results <- data.table::rbindlist(rows)
   if (all(is.na(results$mean_regret))) {
     stop(
       "Nothing to choose from: in every task, at least half of the runs reach the best ",
@@ -294,12 +327,15 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
 #' @param ... Ignored.
 #' @export
 print.TuneSubspace <- function(x, ...) {
+  # the density is shown only if it is not the default everywhere
+  drawn <- any(x$results$density == "top_runs")
   cat(
     "<TuneSubspace>",
     "* regret: 0 = best known result, 1 = median configuration",
     paste0(
       "* Best: ", x$best$shape, " with top_frac = ", format(x$best$top_frac),
-      " and max_outlier_frac = ", format(x$best$max_outlier_frac),
+      if (drawn) ", " else " and ", "max_outlier_frac = ", format(x$best$max_outlier_frac),
+      if (drawn) paste0(" and density = \"", x$best$density, "\""),
       " (mean regret ", format(x$best$mean_regret, digits = 2), ", whole search space ",
       format(x$best$regret_full, digits = 2), ")"
     ),
@@ -307,7 +343,8 @@ print.TuneSubspace <- function(x, ...) {
     paste("*", nrow(x$results), "combination(s) tried, best first:"),
     sep = "\n"
   )
-  shown <- c("shape", "top_frac", "max_outlier_frac", "mean_regret", "median_regret", "volume")
+  shown <- c("shape", "top_frac", "max_outlier_frac", if (drawn) "density", "mean_regret",
+    if (!drawn) "median_regret", "volume")
   table <- x$results[seq_len(min(5, nrow(x$results))), shown, with = FALSE]
   print(table, row.names = FALSE, class = FALSE, digits = 2)
   cat("`$learner` is the best one, trained on all tasks.\n")
@@ -451,18 +488,26 @@ top_rows <- function(prep, top_frac) {
   top
 }
 
-evaluate_learner <- function(prep, learner, n_evals, top) {
-  by_name <- if (!is.null(prep$by)) {
-    if (prep$by %in% c("task", result_columns, summary_columns)) "level" else prep$by
-  }
-  models <- lapply(prep$training, function(task) {
+# One model per group of held-out tasks. `learner` stays untrained.
+train_folds <- function(prep, learner) {
+  lapply(prep$training, function(task) {
     learner$train(task)
     model <- learner_model(learner)
-    # the copy is returned untrained
     private <- learner$.__enclos_env__$private
     private$.model <- NULL
     model
   })
+}
+
+without_kernels <- function(model) {
+  model$kernels <- NULL
+  model
+}
+
+evaluate_models <- function(prep, models, n_evals, top) {
+  by_name <- if (!is.null(prep$by)) {
+    if (prep$by %in% c("task", result_columns, summary_columns)) "level" else prep$by
+  }
   rows <- lapply(prep$groups, function(group) {
     model <- models[[prep$folds[[group$task]]]]
     level <- if (is.null(prep$by)) 1L else match(prep$levels[group$level], model$levels)
@@ -470,15 +515,20 @@ evaluate_learner <- function(prep, learner, n_evals, top) {
     coverage <- volume <- NA_real_
     n_inside <- NA_integer_
     inside <- logical(length(y))
+    weight <- NULL
     if (!is.na(level)) {
       region <- model$regions[[level]]
-      inside <- search_margin(region, prep$u[group$rows, , drop = FALSE])$inside
+      u <- prep$u[group$rows, , drop = FALSE]
+      inside <- search_margin(region, u)$inside
+      if (!is.null(model$kernels) && any(inside)) {
+        weight <- draw_weight(region, model$kernels[[level]], u[inside, , drop = FALSE])
+      }
       coverage <- mean(inside[top[group$rows]])
       volume <- model$volume[[level]]
       n_inside <- sum(inside)
     }
     regret_full <- normalised_regret(y, y, n_evals)
-    regret <- normalised_regret(y[inside], y, n_evals)
+    regret <- normalised_regret(y[inside], y, n_evals, weight)
     out <- data.table::data.table(
       task = prep$names[group$task], n_evals = n_evals,
       regret = regret, regret_full = regret_full, gain = regret_full - regret,
@@ -493,16 +543,25 @@ evaluate_learner <- function(prep, learner, n_evals, top) {
   data.table::rbindlist(rows)
 }
 
-# Expected largest of `k` draws with replacement from `y`, one value per `k`
-expected_best <- function(y, k) {
-  y <- sort(y)
+# Expected largest of `k` draws with replacement from `y`, one value per `k`. Without
+# `weight`, all values are equally likely.
+expected_best <- function(y, k, weight = NULL) {
   n <- length(y)
-  vapply(k, function(k) sum(y * diff((0:n / n)^k)), numeric(1))
+  if (is.null(weight)) {
+    y <- sort(y)
+    share <- 0:n / n
+  } else {
+    sorted <- order(y)
+    y <- y[sorted]
+    share <- cumsum(c(0, weight[sorted]))
+    share <- share / share[n + 1]
+  }
+  vapply(k, function(k) sum(y * diff(share^k)), numeric(1))
 }
 
 # (max - expected best of the candidates) / (max - median), where max and median
 # are those of all runs. NA without candidates or if max equals median.
-normalised_regret <- function(candidates, all, k) {
+normalised_regret <- function(candidates, all, k, weight = NULL) {
   best <- max(all)
   spread <- best - stats::median(all)
   # equal values can differ in the last bits
@@ -511,7 +570,7 @@ normalised_regret <- function(candidates, all, k) {
   }
   # computed from the distances to the best, so that it is exactly 0 if all
   # candidates are the best
-  -expected_best(candidates - best, k) / spread
+  -expected_best(candidates - best, k, weight) / spread
 }
 
 # A 95% interval for the median from order statistics (sign test), NA if there

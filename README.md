@@ -68,6 +68,15 @@ This part needs the packages mlr3tuning, mlr3learners and e1071.
 `LearnerSubspaceParallelotope` a tilted box. For hyperband, first configurations and more, see the help page
 `?LearnerSubspace`.
 
+## When does it help?
+
+A region helps if good configurations lie in a similar place on most tasks, and if you
+can only try a few configurations. In tests on real data with five random
+configurations, a learned box beat the whole search space on 92 to 100% of the data
+sets for support vector machines with a radial kernel, XGBoost, the elastic net and
+decision trees. For random forests it was usually worse, because their best settings
+differ between data sets. `resample_subspace()` tells you which case yours is.
+
 ## From mlr3 archives
 
 If you tune with 'mlr3', there is no table to build. Tune some past tasks, import

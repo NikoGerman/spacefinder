@@ -470,3 +470,72 @@ little, but cuts off the best area of a few unusual ones. So 0.1 stays.
 configurations inside a box with the default settings have a median regret of
 0.15, against 0.26 in the whole search space. The median gain is 0.09 (95%
 interval 0.07 to 0.13).
+
+## Iteration 11: densities (1 January 2027)
+
+**Planned:** a setting `density` that draws more configurations where past runs were
+good, instead of evenly across the region.
+
+**What happened:** `density = "top_runs"` draws half of the configurations evenly and
+the other half close to past top configurations. Each of these has a small bell-shaped
+hill around it, cut off at the edge of the region, and the best ones of each task have
+the highest hills. The first plan was one Beta distribution per axis. Hills work for
+every shape in the same way and can follow two separate good areas.
+
+The default is still `"uniform"`. For the same seed, its draws and the results of
+`resample_subspace()` and `tune_subspace()` are identical to those of the previous
+version. This was compared on `svm_runs` and `benchmark_data` with all shapes, for
+`tune_subspace()` on `svm_runs` with the box and the ellipsoid.
+
+- **Only for `$as_sampler()` and `$as_design()`.** With a search space, the tuner
+  decides where to look, so `$as_search_space()` and `$as_param_set()` say that the
+  density has no effect there. The help page shows how to use the draws for random
+  search, hyperband and as a start for Bayesian optimization. The first two were run as
+  printed, the third with another model, because DiceKriging is missing here.
+- **Validation:** `resample_subspace()` now picks held-out runs with the probability
+  that the density gives them. The expected best of several draws is still exact, so the
+  result does not depend on chance.
+- **Comparing both values** in `tune_subspace()` learns each region only once.
+
+**Does it help?** Measured on 162 pairs of algorithm and data set:
+
+| Shape | Configurations | Whole space | Even draws | `top_runs` | Gain (95% interval) | Better on |
+|---|---|---|---|---|---|---|
+| Box | 5 | 0.33 | 0.28 | 0.23 | 0.051 (0.030 to 0.069) | 83% |
+| Ellipsoid | 5 | 0.33 | 0.27 | 0.23 | 0.038 (0.016 to 0.054) | 80% |
+| Parallelotope | 5 | 0.33 | 0.27 | 0.23 | 0.040 (0.018 to 0.058) | 80% |
+| Box | 20 | 0.13 | 0.13 | 0.098 | 0.028 (0.020 to 0.035) | 82% |
+| Ellipsoid | 20 | 0.13 | 0.12 | 0.100 | 0.022 (0.015 to 0.028) | 77% |
+| Parallelotope | 20 | 0.13 | 0.12 | 0.096 | 0.025 (0.018 to 0.032) | 78% |
+
+(Mean regret over seven algorithms, each counting the same.)
+
+**How the decision was made.** I first wanted to drop densities. In a test on three
+algorithms, with a rule fixed beforehand, the planned Beta distributions failed: they
+helped with 5 configurations, but not clearly with 20. The review of this test found a
+mixture with even draws that looked better, but only after about 60 attempts on the same
+data. So I tested this one mixture on four algorithm setups that had not been used. It
+passed clearly: better on 87% of the data sets with 5 configurations and on 84% with 20.
+Only then did I build it, with hills instead of Betas, because these also help
+ellipsoids. The change was compared on all seven algorithms, so the table is a little too
+good; most of it comes from the four new setups, though.
+
+**The same data show where regions do not help.** With 20 even draws, a box is on average
+worse than the whole space for random forests (0.28 against 0.19, 8 data sets) and
+nearest neighbours (0.08 against 0.05, 10 data sets). Their data sets have no good area in
+common. The learned regions are then large, with 77 and 89% of the space, against 35 to
+68% for the others. So a large region is a warning.
+
+**How do we know that the draws are right?** For five regions, two of which reach beyond
+the bounds, 20,000 draws agree with the density added up on a fine grid (chi-square
+test). The density itself is compared with the formula written out point by point.
+
+**What it costs:** hardly anything. On `svm_runs`, training takes 0.05 to 0.17 seconds
+with and without the density, and 1000 configurations take 4 instead of 3 milliseconds.
+If less than one draw in a thousand lands inside the region, past top configurations
+themselves are used, so sampling never hangs.
+
+**Example:** the ellipsoid from `svm_runs` has 601 top configurations inside. Of 10,000
+draws, 47% have a `cost` above 1 and a `gamma` between 1/256 and 1, against 35% of
+even draws. On data sets left out one at a time, the median regret of 5 configurations
+falls from 0.15 to 0.12 (whole search space: 0.26).

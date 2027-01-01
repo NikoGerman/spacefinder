@@ -33,6 +33,10 @@
 #'   the range of a hyperparameter. It keeps the region from collapsing if all
 #'   good configurations share one value. The default is 0.01, the smallest
 #'   possible value 0.0001.
+#' * `density`: how `$as_sampler()` and `$as_design()` draw configurations from the
+#'   region. With `"uniform"` (the default), they are spread evenly. With
+#'   `"top_runs"`, half of them lie close to past top runs. See the section
+#'   "Density".
 #'
 #' Every past task has the same influence, no matter how many runs it has. The
 #' outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
@@ -41,6 +45,16 @@
 #' Hyperparameters are compared on the scale of the search space: ranges are
 #' relative to the bounds, and parameters with `logscale = TRUE` are logged. The
 #' result therefore does not depend on units.
+#'
+#' # When does a region help?
+#'
+#' If good configurations lie in a similar place on most tasks, and if you can only try
+#' a few configurations on the new one. In tests on real data, regions helped clearly for
+#' support vector machines, XGBoost, the elastic net and decision trees. For random
+#' forests and nearest neighbours they were on average worse than the whole search
+#' space, because the best settings differ between data sets. A learned region that
+#' covers most of the search space (`$volume` above about 0.75) is a warning sign. Check
+#' your own past tasks with [resample_subspace()].
 #'
 #' If the task has a `by` column, a separate region is learned for each of its
 #' values, and the outlier limit applies to each region.
@@ -73,7 +87,7 @@
 #' ellipsoid they are denser in some directions. Where a region reaches beyond
 #' the limits of the search space, `$as_search_space()` moves values to the
 #' nearest part inside, so configurations on a limit are more frequent.
-#' `$as_sampler()` and `$as_design()` draw evenly.
+#' `$as_sampler()` and `$as_design()` draw evenly, unless `density = "top_runs"`.
 #'
 #' **Integers** are rounded at the very end. For a tilted region, `$predict()` can
 #' then call a configuration outside. This is frequent if an integer has only a
@@ -97,6 +111,64 @@
 #' column. For the other cases, use
 #' `paradox::generate_design_random(space, n)$data`.
 #'
+#' # Density
+#'
+#' With `density = "top_runs"`, each configuration is drawn in one of two ways, each
+#' with probability one half:
+#'
+#' * evenly from the region, as with `"uniform"`, or
+#' * close to one of the top runs of the past tasks that lie in the region. The best
+#'   runs of each task are chosen most often, and all tasks count the same, apart from
+#'   their top runs outside the region. How close depends on how far the top runs are
+#'   spread and on how many there are.
+#'
+#' The even half is a safeguard: if the new task differs from the past ones, the rest of
+#' the region is still searched. The region itself is the same for both values. Train
+#' again after changing the setting.
+#'
+#' **Does it help?** It was measured on real tuning runs, on 162 pairs of an algorithm
+#' and a data set, each time without using the data set for learning.
+#'
+#' With 5 random configurations, `"top_runs"` was better than `"uniform"` on about 80% of
+#' them, with 20 on 77 to 82%, depending on the shape. Decision trees gained most. For
+#' the elastic net (glmnet) there was no gain, but hardly any loss either.
+#'
+#' Use [tune_subspace()] with `density = c("uniform", "top_runs")` to compare both on your
+#' own past tasks.
+#'
+#' **How to use it.** Only `$as_sampler()` and `$as_design()` use the density. With
+#' `$as_search_space()` and `$as_param_set()` the tuner decides itself where to search,
+#' and a message says so. In the following code, `space` is your original search space
+#' and `instance` a tuning instance with `search_space = space`.
+#'
+#' Random search: draw all configurations at once and evaluate them.
+#'
+#' ```r
+#' library(mlr3tuning)
+#' tuner <- tnr("design_points", design = learner$as_design(20))
+#' tuner$optimize(instance)
+#' ```
+#'
+#' Hyperband: pass the sampler. Here the search space also contains the budget.
+#'
+#' ```r
+#' library(mlr3hyperband)
+#' tuner <- tnr("hyperband", sampler = learner$as_sampler())
+#' tuner$optimize(instance)
+#' ```
+#'
+#' Bayesian optimization (needs the package mlr3mbo, and usually DiceKriging): evaluate some configurations
+#' first. The tuner then starts from their results instead of its own first
+#' configurations. They count towards the limit of the terminator. Afterwards it
+#' searches all of `space`, not only the region.
+#'
+#' ```r
+#' library(mlr3mbo)
+#' tuner <- tnr("mbo")
+#' instance$eval_batch(learner$as_design(10))
+#' tuner$optimize(instance)
+#' ```
+#'
 #' # Copies
 #'
 #' `other <- learner` gives the same learner a second name, so training one also
@@ -107,6 +179,21 @@
 #' learner <- LearnerSubspaceBox$new(top_frac = 0.05)
 #' learner$param_set$values$max_outlier_frac <- 0.2
 #' learner
+#'
+#' # draw half of the configurations close to past top runs
+#' learner$param_set$values$density <- "top_runs"
+#' task <- as_task_subspace(
+#'   svm_runs,
+#'   target = "auc",
+#'   direction = "maximize",
+#'   param_set = paradox::ps(
+#'     cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+#'     gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+#'   ),
+#'   task_col = "task"
+#' )
+#' learner$train(task)
+#' plot(learner$as_design(500), pch = 16, cex = 0.5)
 LearnerSubspace <- R6::R6Class("LearnerSubspace",
   public = list(
     #' @description
@@ -160,12 +247,19 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       data.table::set(outliers, j = ".row", value = rows)
       data.table::set(outliers, j = ".weight", value = weight[in_order])
 
-      private$.model <- list(
+      kernels <- if (density_setting(settings) == "top_runs") {
+        fit_kernels(task, tops, regions, outside)
+      }
+
+      model <- list(
         param_set = param_set, spec = spec, by = task$by, levels = task$levels,
         settings = settings, regions = regions, outliers = outliers,
         volume = vapply(regions, region_volume, numeric(1)),
         n_top = sum(lengths(outside))
       )
+      # only there if it is used
+      model$kernels <- kernels
+      private$.model <- model
       invisible(self)
     },
 
@@ -234,8 +328,9 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     },
 
     #' @description
-    #' A sampler that draws configurations evenly from the region, for hyperband
-    #' and other functions that accept a [paradox::Sampler]. Its values are on
+    #' A sampler that draws configurations from the region, for hyperband and other
+    #' functions that accept a [paradox::Sampler]. They are spread evenly or, with
+    #' `density = "top_runs"`, half of them lie close to past top runs. Its values are on
     #' the scale that paradox uses internally, that is, logged for parameters with
     #' `logscale = TRUE`. `$sample(n)$transpose()` returns them on the original
     #' scale. Use it only with a search space that has the same log scales, not
@@ -245,12 +340,15 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' @return A [paradox::Sampler]. Its parameters have the names and bounds of
     #'   the original search space.
     as_sampler = function(level = NULL) {
-      region_sampler(private$.trained(), level)
+      model <- private$.trained()
+      tell_density_changed(model, private$.param_set$values)
+      region_sampler(model, level)
     },
 
     #' @description
     #' Random configurations from the region, to try first on a new task. They
-    #' suit the tuner `design_points` together with your own search space.
+    #' suit the tuner `design_points` together with your own search space. They are
+    #' drawn as by `$as_sampler()`.
     #' @param n (`integer(1)`) Number of configurations.
     #' @param level (`character(1)` or `NULL`) As for `$as_sampler()`.
     #' @return A `data.table` with `n` rows and one column per hyperparameter, plus
@@ -263,7 +361,9 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #'   `$predict()`, use
     #'   `data.table::rbindlist(learner$as_sampler()$sample(n)$transpose())`.
     as_design = function(n, level = NULL) {
-      region_design(private$.trained(), n, level)
+      model <- private$.trained()
+      tell_density_changed(model, private$.param_set$values)
+      region_design(model, n, level)
     },
 
     #' @description
@@ -401,7 +501,9 @@ common_settings <- function() {
   paradox::ps(
     top_frac = required(1e-6, 1),
     max_outlier_frac = required(0, 0.5),
-    min_width = required(1e-4, 1)
+    min_width = required(1e-4, 1),
+    # not required, so that learners without it draw evenly
+    density = paradox::p_fct(c("uniform", "top_runs"))
   )
 }
 
@@ -432,6 +534,13 @@ check_common_settings <- function(values) {
         format(space$upper[[id]]), ". It is ", meaning[[id]], ".", call. = FALSE
       )
     }
+  }
+  if ("density" %in% names(values) &&
+    !checkmate::test_choice(values$density, c("uniform", "top_runs"))) {
+    stop(
+      "`density` must be \"uniform\" (draw evenly from the region) or \"top_runs\" (draw half of ",
+      "the configurations close to past top runs).", call. = FALSE
+    )
   }
   invisible(values)
 }

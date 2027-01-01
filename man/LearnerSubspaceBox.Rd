@@ -118,7 +118,8 @@ if (requireNamespace("mlr3tuning", quietly = TRUE) && requireNamespace("rpart", 
     \preformatted{LearnerSubspaceBox$new(
   top_frac = 0.1,
   max_outlier_frac = 0.1,
-  min_width = 0.01
+  min_width = 0.01,
+  density = "uniform"
 )}
     \if{html}{\out{</div>}}
   }
@@ -131,6 +132,9 @@ past task to learn from, between 1e-6 and 1.}
 configurations that the box may leave out, between 0 (none) and 0.5.}
       \item{\code{min_width}}{(\code{numeric(1)}) Smallest width of the box per
 hyperparameter, as a share of its range, between 1e-4 and 1.}
+      \item{\code{density}}{(\code{character(1)}) How \verb{$as_sampler()} and \verb{$as_design()} draw:
+\code{"uniform"} (evenly) or \code{"top_runs"} (half of the configurations close to
+past top runs). See the section "Density" of \link{LearnerSubspace}.}
     }
     \if{html}{\out{</div>}}
   }

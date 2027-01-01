@@ -27,7 +27,7 @@ Tested with R 4.5.3, CVXR 1.9.3, paradox 1.0.1, bbotk 1.10.0 and mlr3tuning 1.6.
 | Rejection sampling from the polygon's bounding box | **Change** | Sample the unit shape and map it back, which is exactly uniform. Rejection is needed only where a region leaves the original bounds. |
 | `ParamSet` in the task constructor | **Keep** | It supplies types, bounds and log scale for normalisation. |
 | Task goes into `$train()`, settings into `param_set` | **Keep** | |
-| `augment()` replaced by a density setting | **Keep, extend** | An ellipsoid gets a radial density instead of an error. See feature 5. |
+| `augment()` replaced by a density setting | **Keep, extend** | One density for every shape, also for ellipsoids, where `augment()` gave an error. See feature 5. |
 | Normalise before fitting | **Keep, now mandatory** | See 2.2. |
 | Solver order CLARABEL, SCS, ECOS | **Drop** | Our own solver does it without CVXR: faster, and it does not fail on degenerate data. See DEVLOG, iterations 6 and 7. |
 | Backward-compatible wrappers | **Drop** | The package was never on CRAN, so 1.0.0 is the cheapest moment to break the API. Ship a migration table instead. |
@@ -114,7 +114,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 | `max_outlier_frac` | | Largest share of the good configurations that may be left out. All learners discard them directly. |
 | (none) | `lambda` | Removed. For the same limit, the penalty gave larger regions than discarding directly (17% larger in the median, for the planned grid). |
 | `min_width` | | Smallest width per direction, default 0.01 of the range. |
-| `density` | `augment()` | `"uniform"` or `"beta"`. |
+| `density` | `augment()` | How `$as_sampler()` and `$as_design()` draw: `"uniform"` (default) or `"top_runs"`, half evenly and half close to past top runs. |
 
 ## 5. New features
 
@@ -143,7 +143,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
    The data are synthetic and two-dimensional, so this shows that the metric separates the learners, not how large the gain is in practice.
 3. **Direct import from mlr3 (`as_task_subspace()` for tuning archives).** Accepts one archive or a named list, and reads direction and search space from them. Users no longer have to build the table by hand.
 4. **Minimisation and equal task weights.** `direction` is required. Slack is weighted so that a task with 5,000 runs does not outvote one with 50.
-5. **Densities for every shape.** Box shapes get a Beta per axis. For the ellipsoid, `r^p` is uniform when points are uniform in the ball, so a Beta on `r^p` with a uniform direction extends the same idea. Fitted on top configurations with rank-based weights. The current code uses all configurations in the region, weighted by the raw measure, which fails for negative or minimised measures.
+5. **Densities for every shape (`density = "top_runs"`).** Half of the configurations are drawn evenly from the region, the other half close to past top configurations. That half is a kernel density in `z`, with a normal distribution cut off at -1 and 1 on every axis, restricted to the region and the bounds. Each top configuration weighs its task weight times `log(m + 0.5) - log(rank)`, with its rank among the `m` top configurations of its task. The old code used all configurations in the region, weighted by the raw measure, which fails for negative or minimised measures. The first plan was a Beta distribution per axis; the studies `data-raw/density_study.R` and `data-raw/density_check.R` compare both. Only `$as_sampler()` and `$as_design()` can use a density, because with a search space the tuner decides where to search.
 6. **Warm starts (`$as_design(n)`).** The `design_points` tuner evaluated sampler output directly in a test.
 
 ### Defaults that follow from real data
@@ -218,6 +218,22 @@ Mean regret by outlier share, averaged over algorithms and shapes, `top_frac` = 
 - **Shape:** still no clear difference; all intervals of the median include 0 or are within 0.001 of it.
 - **Budget:** the benefit is largest for the first few configurations and shrinks as more are tried.
 
+**Densities, and four more setups (iteration 11).** `data-raw/density_study.R`, `density_check.R` and `density_result.R`; 162 pairs of algorithm and data set. Mean regret of a Box with the defaults:
+
+| Algorithm (data sets) | `n_evals` | Full space | Even draws | `top_runs` | Even draws better than full space on |
+|---|---|---|---|---|---|
+| glmnet (37) | 5 / 20 | 0.151 / 0.017 | 0.037 / 0.011 | 0.038 / 0.012 | 100% / 92% |
+| SVM radial (26) | 5 / 20 | 0.272 / 0.067 | 0.205 / 0.060 | 0.177 / 0.057 | 92% / 92% |
+| XGBoost trees (22) | 5 / 20 | 0.297 / 0.096 | 0.165 / 0.059 | 0.146 / 0.051 | 100% / 100% |
+| SVM polynomial (26) | 5 / 20 | 0.327 / 0.087 | 0.305 / 0.092 | 0.254 / 0.083 | 81% / 88% |
+| Decision tree (33) | 5 / 20 | 0.607 / 0.375 | 0.516 / 0.301 | 0.365 / 0.169 | 100% / 100% |
+| Nearest neighbours (10) | 5 / 20 | 0.259 / 0.051 | 0.263 / 0.078 | 0.214 / 0.066 | 80% / 80% |
+| Random forest (8) | 5 / 20 | 0.422 / 0.188 | 0.489 / 0.276 | 0.426 / 0.246 | 25% / 12% |
+
+- **`density = "top_runs"`** helps for every shape and is never clearly worse. It is not the default, because `$as_search_space()` cannot use it, and both should draw from the same distribution unless the user decides otherwise.
+- **Regions do not always help.** For random forests and nearest neighbours the good areas differ between data sets. The region is then large (77 and 89% of the space) and still loses the best area of some data sets. The documentation must say so and point to `tune_subspace()`.
+- **A stricter default** (`top_frac` = `max_outlier_frac` = 0.05) looked slightly better in iteration 10. On the four new setups it is not (gain 0.000, -0.017 to 0.019 with 5 configurations; 0.005, -0.006 to 0.017 with 20). The defaults stay.
+
 ## 7. Iterations
 
 Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI. Size is relative effort: S, M, L.
@@ -235,7 +251,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
 | 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen |
-| 11 | **Densities.** | M | Known Beta parameters recovered |
+| 11 | **Densities.** | M | Draws follow the intended density; better than even draws on algorithms that were not used for choosing it |
 | 12 | **Methods and plots.** `print`, `summary`, `coef`, `autoplot`, coverage-volume plot. | M | Same `coef` structure for all learners |
 | 13 | **Documentation.** Two short vignettes (get started; choose a region) and longer website articles. Migration table. Runnable examples. | M | No `\dontrun` left |
 | 14 | **0.9.0 release candidate.** GitHub release, API freeze, the transfer benchmark from section 6 with Bayesian optimisation, outside testers. | M | Four weeks without a breaking change |
@@ -245,7 +261,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 **Critical path:** 1 to 8. Iterations 2 and 4 carry the maths, so take the most care there.
 
-**If time runs short:** move 11 to 1.1 first, then `tune_subspace()`. Keep `resample_subspace()`.
+**If time runs short:** iterations 10 and 11 are in the package, so move the plots of iteration 12 to 1.1 first. Keep `print`, `summary` and `coef`.
 
 **Why 0.9.0 first:** 1.0.0 signals a stable API. The April plan chose 0.3.0 precisely to stay flexible; the release candidate gives you that phase without an extra CRAN submission.
 

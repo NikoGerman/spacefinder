@@ -77,6 +77,12 @@ performance, and it is the same for minimising \code{1 - auc} as for maximising
 runs. Their difference is the \code{gain}: positive values mean that the region
 helps.
 
+With the setting \code{density = "top_runs"}, the runs inside the region are not equally
+likely. Half of the probability is spread evenly over them, the other half follows the
+density that the learner draws from, see \link{LearnerSubspace}. Runs close to good
+configurations of the other tasks are then picked more often. This takes longer with
+very large tables (about 5 seconds for 40,000 runs and 20 tasks).
+
 This assumes that the past runs were spread over the search space more or less
 at random, as with random search or a grid. Runs from Bayesian optimization
 crowd the good areas, which makes the full search space look better than it

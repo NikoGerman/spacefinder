@@ -166,7 +166,8 @@ test_that("integers work, also when all parameters are integers", {
 test_that("settings are validated and the print output is complete", {
   learner <- parallelotope(max_outlier_frac = 0)
   expect_identical(learner$param_set$values,
-    list(top_frac = 0.1, max_outlier_frac = 0, min_width = 0.01, solver = "auto"))
+    list(top_frac = 0.1, max_outlier_frac = 0, min_width = 0.01, density = "uniform",
+      solver = "auto"))
   expect_error(parallelotope(max_outlier_frac = 0.6), "`max_outlier_frac` .* between 0 and 0.5")
   expect_error(parallelotope(lambda = 1), "unused argument")
   expect_error(learner$bounds, "not trained")

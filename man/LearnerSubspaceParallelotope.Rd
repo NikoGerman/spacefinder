@@ -148,7 +148,8 @@ shapes, \code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data.
   top_frac = 0.1,
   max_outlier_frac = 0.1,
   min_width = 0.01,
-  solver = "auto"
+  solver = "auto",
+  density = "uniform"
 )}
     \if{html}{\out{</div>}}
   }
@@ -164,6 +165,9 @@ configurations that the parallelotope may leave out, between 0 (none) and
 direction, as a share of the range of a hyperparameter, between 1e-4 and 1.}
       \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
 "Solver".}
+      \item{\code{density}}{(\code{character(1)}) How \verb{$as_sampler()} and \verb{$as_design()} draw:
+\code{"uniform"} (evenly) or \code{"top_runs"} (half of the configurations close to
+past top runs). See the section "Density" of \link{LearnerSubspace}.}
     }
     \if{html}{\out{</div>}}
   }

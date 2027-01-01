@@ -92,9 +92,14 @@ LearnerSubspaceBox <- R6::R6Class("LearnerSubspaceBox",
     #'   configurations that the box may leave out, between 0 (none) and 0.5.
     #' @param min_width (`numeric(1)`) Smallest width of the box per
     #'   hyperparameter, as a share of its range, between 1e-4 and 1.
-    initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01) {
+    #' @param density (`character(1)`) How `$as_sampler()` and `$as_design()` draw:
+    #'   `"uniform"` (evenly) or `"top_runs"` (half of the configurations close to
+    #'   past top runs). See the section "Density" of [LearnerSubspace].
+    initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01,
+                          density = "uniform") {
       values <- list(
-        top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width
+        top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width,
+        density = density
       )
       super$initialize(common_settings(), check_common_settings(values))
     }

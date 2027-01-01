@@ -97,7 +97,7 @@ region_box <- function(lower, upper, ids = names(lower)) {
 #' @noRd
 region_margin <- function(region, u) {
   check_points(u, region$ids, "u")
-  z <- translate(tcrossprod(u, region$A), region$b)
+  z <- unit_to_canonical(region, u)
   1 - if (region$shape == "ellipsoid") sqrt(rowSums(z^2)) else row_max(abs(z))
 }
 
@@ -274,7 +274,7 @@ cube_to_unit <- function(region, z) {
 
 unit_to_cube <- function(region, u) {
   check_points(u, region$ids, "u")
-  z <- unname(translate(tcrossprod(u, region$A), region$b))
+  z <- unname(unit_to_canonical(region, u))
   if (region$shape == "ellipsoid") z * norm_ratio(z) else z
 }
 
@@ -343,6 +343,8 @@ canonical_to_unit <- function(region, z) {
   dimnames(u) <- list(NULL, region$ids)
   u
 }
+
+unit_to_canonical <- function(region, u) translate(tcrossprod(u, region$A), region$b)
 
 # add a vector to every row
 translate <- function(x, by) x + repeat_each(by, nrow(x))
