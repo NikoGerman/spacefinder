@@ -18,6 +18,9 @@ Three steps lead from past tuning runs to a better search:
 other ways to use a region.
 }
 
+\code{\link[=resample_subspace]{resample_subspace()}} checks a region on tasks it has not seen, and
+\code{\link[=tune_subspace]{tune_subspace()}} chooses the shape and the settings.
+
 The data sets \link{svm_runs} (real) and \link{benchmark_data} (simulated) are included
 for examples.
 }

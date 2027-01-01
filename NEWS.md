@@ -6,11 +6,14 @@ Start of a rewrite towards 1.0.0.
 
 * The previous implementation (learners, task class, methods, plots and
   vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
-  The new API is not complete yet: validating and plotting regions is missing.
+  The new API is not complete yet: plotting regions is missing.
 * R 4.3.0 or later is now required.
 
 ## New features
 
+* `resample_subspace()` checks a region on past tasks that were left out when it
+  was learned: regret, coverage and volume, with intervals. `tune_subspace()`
+  uses it to choose the shape and the settings.
 * `as_task_subspace()` accepts 'mlr3' and 'bbotk' tuning instances, their
   archives, trained `AutoTuner`s and named lists of these, so past runs no longer
   need to be put into a table by hand.

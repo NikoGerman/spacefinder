@@ -24,7 +24,11 @@
 #'   one task is unusual, and a region that must cover all of them becomes much
 #'   too large. With 0.1, up to 10% may be left out if that makes the region
 #'   smaller. With 0, all of them are covered. The largest possible value is 0.5.
-#'   The default of 0.1 may still change before version 1.0.0.
+#'   The default of 0.1 comes from real tuning runs on 85 data sets. There, more
+#'   outliers helped a little on most data sets, but cut off the best
+#'   configurations of a few unusual ones. They are worth a try if you can only
+#'   evaluate about five configurations. Use [tune_subspace()] to choose a value
+#'   for your own data.
 #' * `min_width`: smallest width of the region in each direction, as a share of
 #'   the range of a hyperparameter. It keeps the region from collapsing if all
 #'   good configurations share one value. The default is 0.01, the smallest

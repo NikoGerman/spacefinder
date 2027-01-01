@@ -149,7 +149,7 @@ tune_subspace(task, learners, grid)     # choose shape and settings from it
 ### Defaults that follow from real data
 
 - **Outliers must be allowed by default.** With hard constraints, one unusual task is enough to blow up the region: the top 10% of the SVM runs over 28 data sets span 98% of the search space (top 5%: 71%).
-- The default for `max_outlier_frac` is chosen in iteration 10 from the benchmarks in section 6, not by taste. First evidence with the finished Box on `svm_runs` (top 10%, 5 random configurations, median regret; full space 0.27): 0.26 without discarding, 0.16 at 0.1, 0.10 at 0.2, 0.08 at 0.3. The unlucky cases (90% quantile) are best at 0.2, so 0.2 is the leading candidate.
+- **Decided in iteration 10:** `max_outlier_frac` = 0.1, see the study in section 6. The earlier favourite 0.2 was best only with 5 configurations on `svm_runs`.
 - Volumes in `u` are not comparable between Box and the tilted shapes when integer ranges are small, because only Box covers whole cells. Compare shapes by regret.
 
 ### After 1.0
@@ -188,7 +188,35 @@ What this says:
 - **The shape matters far less than the simulated data suggest.** Box is as good as the tilted shapes for two parameters. The ellipsoid is slightly ahead for XGBoost with five. The documentation must not promise more than that.
 - **Smaller regions did better at this budget**, even though they cover fewer of the top configurations. Larger budgets may favour larger regions; iteration 10 tests this.
 
-These numbers come from a prototype with fixed settings and no confidence intervals. Iteration 10 repeats them with the package itself.
+These numbers come from a prototype with fixed settings and no confidence intervals.
+
+**Study with the package (iteration 10).** `data-raw/validation.R`, results per data set in `data-raw/validation.csv.gz`: 85 data sets, each left out once, all shapes, `top_frac` 0.05, 0.1 and 0.2, six outlier shares, 5 to 50 random configurations.
+
+Gain of a Box with the defaults (`top_frac` = 0.1, `max_outlier_frac` = 0.1): median regret and median gain with a 95% interval.
+
+| Algorithm (data sets) | `n_evals` | Full space | In the region | Gain | Data sets with a gain |
+|---|---|---|---|---|---|
+| SVM radial (26) | 5 | 0.28 | 0.17 | 0.090 (0.061 to 0.126) | 92% |
+| | 20 | 0.056 | 0.039 | 0.019 (0.006 to 0.037) | 88% |
+| glmnet (37) | 5 | 0.091 | 0.009 | 0.076 (0.066 to 0.108) | 100% |
+| | 20 | 0.008 | 0.003 | 0.003 (0.002 to 0.006) | 89% |
+| XGBoost trees (22) | 5 | 0.28 | 0.14 | 0.128 (0.114 to 0.147) | 100% |
+| | 20 | 0.077 | 0.043 | 0.035 (0.028 to 0.046) | 100% |
+
+Mean regret by outlier share, averaged over algorithms and shapes, `top_frac` = 0.1:
+
+| `n_evals` | Full space | 0 | 0.05 | 0.1 | 0.2 | 0.3 | 0.4 |
+|---|---|---|---|---|---|---|---|
+| 5 | 0.240 | 0.182 | 0.139 | 0.135 | 0.132 | 0.126 | 0.132 |
+| 10 | 0.113 | 0.093 | 0.073 | 0.074 | 0.081 | 0.085 | 0.095 |
+| 20 | 0.060 | 0.051 | 0.040 | 0.043 | 0.055 | 0.065 | 0.075 |
+| 50 | 0.028 | 0.023 | 0.019 | 0.022 | 0.037 | 0.052 | 0.063 |
+
+- **Why not more outliers?** With 0.2, 61 to 77% of the data sets do slightly better than with 0.1, but a few unusual ones lose their best area. From 20 configurations on, the mean is then close to or worse than searching the full space.
+- **Why not fewer?** Between 0.05 and 0.1 there is no clear difference: 0.05 is a little worse on most data sets and a little safer on the unusual ones. 0 is clearly worse.
+- **`top_frac`:** 0.05 is slightly better than 0.1, and 0.2 is worse. 0.1 stays the default, because 5% of a small table is only a few runs.
+- **Shape:** still no clear difference; all intervals of the median include 0 or are within 0.001 of it.
+- **Budget:** the benefit is largest for the first few configurations and shrinks as more are tried.
 
 ## 7. Iterations
 

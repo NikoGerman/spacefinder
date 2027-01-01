@@ -424,7 +424,9 @@ ellipsoid and the parallelotope chooses between `"auto"`, `"C"` and `"R"`. One G
 job now runs all checks with a broken compiler.
 
 **Limits:** the script cannot help where R stops before it runs: on Windows without
-Rtools, and on Linux without the program `make`. There, the options `--no-configure
+Rtools, and on Linux without the program `make`. The packages remotes, pak and
+devtools also stop first if there is no compiler, which the new GitHub job showed;
+`install.packages()` does not. In the first two cases, the options `--no-configure
 --no-libs` install the package without the C code. Ready-made packages from CRAN
 contain it, so most users will never notice any of this.
 
@@ -435,3 +437,36 @@ outliers use rough solutions, which differ a little, and then sometimes leave ou
 other points. R takes 3 to 11 times as long.
 
 **Example:** a parallelotope from `svm_runs` takes 0.15 seconds with C and 1.4 with R.
+
+## Iteration 10: validation (1 January 2027)
+
+**Planned:** `resample_subspace()` and `tune_subspace()`: leave a past task out,
+learn from the others and see how the region does on it; then choose shape and
+settings from that, and the default of `max_outlier_frac`.
+
+**What happened:** the regret is computed exactly instead of by simulating random
+search: the best of `k` runs drawn with replacement has a known expected value.
+A held-out task without any run inside the region counts as "no gain", and tasks
+whose runs are all equally good are left out. The interval of the median gain
+comes from the sign test, so nothing depends on random numbers. With a `by`
+column, `tune_subspace()` averages the levels of each task first, so that the
+tasks remain the independent units.
+
+**Study on real data:** 85 data sets and three algorithms (SVM, glmnet, XGBoost),
+each data set left out once (ROADMAP section 6). With 5 random configurations, a
+region with the default settings beats the full search space on 92 to 100% of the
+data sets. The shape hardly matters.
+
+The review checked that the method does not flatter: with results shuffled at random
+the gain is about 0. The best of many combinations still shows a gain by chance, so
+`tune_subspace()` now prints its interval and says if there is no clear benefit.
+
+It also changed a plan: my favourite default for `max_outlier_frac` was 0.2, because
+it was best with 5 configurations on `svm_runs`. With 20 or more configurations, and
+on average over all three algorithms, it is worse than 0.1. It helps most data sets a
+little, but cuts off the best area of a few unusual ones. So 0.1 stays.
+
+**Example:** on `svm_runs`, leaving one data set out at a time, 5 random
+configurations inside a box with the default settings have a median regret of
+0.15, against 0.26 in the whole search space. The median gain is 0.09 (95%
+interval 0.07 to 0.13).

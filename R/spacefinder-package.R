@@ -10,6 +10,9 @@
 #' 3. `$as_search_space()` hands it to a tuner; see [LearnerSubspace] for this and
 #'    other ways to use a region.
 #'
+#' [resample_subspace()] checks a region on tasks it has not seen, and
+#' [tune_subspace()] chooses the shape and the settings.
+#'
 #' The data sets [svm_runs] (real) and [benchmark_data] (simulated) are included
 #' for examples.
 #'
