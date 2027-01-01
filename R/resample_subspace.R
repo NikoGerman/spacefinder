@@ -334,8 +334,15 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
 }
 
 #' @rdname tune_subspace
-#' @param x A result of `tune_subspace()`.
-#' @param ... Ignored.
+#' @param object,x A result of `tune_subspace()`.
+#' @param ... Must be empty for `summary()`; `print()` ignores it.
+#' @export
+summary.TuneSubspace <- function(object, ...) {
+  check_unused(...)
+  data.table::copy(object$results)
+}
+
+#' @rdname tune_subspace
 #' @export
 print.TuneSubspace <- function(x, ...) {
   # the density is shown only if it is not the default everywhere
@@ -413,6 +420,7 @@ check_learner <- function(learner) {
       class(learner)[1], ".", call. = FALSE
     )
   }
+  check_version(learner$.__enclos_env__$private)
 }
 
 # a named list of learners with unique names

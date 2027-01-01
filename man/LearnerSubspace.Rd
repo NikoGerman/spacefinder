@@ -197,13 +197,17 @@ tuner$optimize(instance)
 changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy.
 
 Saving a learner with \code{saveRDS()} is meant for use with the same version of
-spacefinder. Keep the data or the task, so that you can train again. A learner
-that was trained with another version warns once. A search space from
+spacefinder, because the file also contains the code of the learner. With
+another version, a saved learner warns once. Then create a new one, e.g. with
+\code{LearnerSubspaceBox$new()}, and train it. Training the saved one again would
+still run its old code. So keep the data or the task. A search space from
 \verb{$as_search_space()} can be stored and used without spacefinder.
 
 A saved learner also contains past data: the rows of \verb{$outliers} with all
-columns, and the positions of all top runs. Share the search space instead if
-the data are confidential.
+columns, and the positions of all top runs. A sampler with the density
+\code{"top_runs"} contains the positions of the top runs in the region, and the
+results of \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} the names of all tasks.
+Share the search space instead if the data are confidential.
 }
 
 \examples{
@@ -372,7 +376,7 @@ region".
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{level}}{(\code{character(1)} or \code{NULL}) A value of the \code{by} column, to get
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) A value of the \code{by} column, to get
 the space for this value only, without the column itself. With \code{NULL},
 the space covers all values and contains the column as a parameter. Leave
 it out if there is no \code{by} column.}
@@ -402,7 +406,7 @@ wide if the region reaches beyond the limits of the search space. Use
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{level}}{(\code{character(1)}) A value of the \code{by} column. Required if there
+      \item{\code{level}}{(\code{character(1)} or \code{logical(1)}) A value of the \code{by} column. Required if there
 is one, because each value has its own bounds.}
     }
     \if{html}{\out{</div>}}
@@ -431,7 +435,7 @@ with one that has its own \code{trafo}.
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{level}}{(\code{character(1)} or \code{NULL}) A value of the \code{by} column. With
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) A value of the \code{by} column. With
 \code{NULL}, the values are drawn equally often and included as a column.}
     }
     \if{html}{\out{</div>}}
@@ -457,7 +461,7 @@ drawn as by \verb{$as_sampler()}.
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{n}}{(\code{integer(1)}) Number of configurations.}
-      \item{\code{level}}{(\code{character(1)} or \code{NULL}) As for \verb{$as_sampler()}.}
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) As for \verb{$as_sampler()}.}
     }
     \if{html}{\out{</div>}}
   }

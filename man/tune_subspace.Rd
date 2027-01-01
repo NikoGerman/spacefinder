@@ -2,6 +2,7 @@
 % Please edit documentation in R/resample_subspace.R
 \name{tune_subspace}
 \alias{tune_subspace}
+\alias{summary.TuneSubspace}
 \alias{print.TuneSubspace}
 \title{Choose the shape and settings of a region}
 \usage{
@@ -14,6 +15,8 @@ tune_subspace(
   folds = NULL,
   n_evals = 5
 )
+
+\method{summary}{TuneSubspace}(object, ...)
 
 \method{print}{TuneSubspace}(x, ...)
 }
@@ -41,9 +44,9 @@ faster with many tasks. Use \code{\link[=set.seed]{set.seed()}} to get the same 
 \item{n_evals}{(\code{integer(1)}) Number of random configurations tried on the new
 task.}
 
-\item{x}{A result of \code{tune_subspace()}.}
+\item{object, x}{A result of \code{tune_subspace()}.}
 
-\item{...}{Ignored.}
+\item{...}{Must be empty for \code{summary()}; \code{print()} ignores it.}
 }
 \value{
 A \code{TuneSubspace} object, a list with

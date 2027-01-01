@@ -153,12 +153,16 @@ test_that("a saved learner keeps no names of tasks without outliers", {
   expect_setequal(levels(some$outliers$task), as.character(some$outliers$task))
 })
 
-test_that("a learner trained with another version warns once", {
+test_that("a learner from another version warns once, also after training it again", {
   learner <- LearnerSubspaceBox$new()$train(svm_task())
-  expect_identical(learner_model(learner)$version, unname(getNamespaceVersion("spacefinder")))
+  private <- learner$.__enclos_env__$private
+  expect_identical(private$.version, unname(getNamespaceVersion("spacefinder")))
   expect_no_warning(learner$bounds)
-  learner$.__enclos_env__$private$.model$version <- "0.0.1"
-  expect_warning(learner$bounds, "trained with spacefinder 0.0.1.*train it again")
+  private$.version <- "0.0.1"
+  untrained <- LearnerSubspaceBox$new()
+  untrained$.__enclos_env__$private$.version <- "0.0.1"
+  copy <- learner$clone(deep = TRUE)
+  expect_warning(learner$bounds, "created with spacefinder 0.0.1.*Create a new learner")
   expect_no_warning(coef(learner))
   expect_no_warning(learner$as_design(2))
   # again after saving and reading, which stands for a new session
@@ -167,6 +171,13 @@ test_that("a learner trained with another version warns once", {
   loaded <- readRDS(file)
   expect_warning(summary(loaded), "0.0.1")
   expect_no_warning(loaded$volume)
+  # training does not replace the old methods, so the learner still warns
+  expect_warning(untrained$train(svm_task()), "0.0.1")
+  saveRDS(untrained, file)
+  expect_warning(readRDS(file)$volume, "0.0.1")
+  # once, not for each of the folds
+  warnings <- testthat::capture_warnings(resample_subspace(svm_task(), copy, folds = 3))
+  expect_length(warnings, 1)
 })
 
 test_that("coef() and summary() need a trained learner", {

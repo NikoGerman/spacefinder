@@ -189,6 +189,7 @@ test_that("tune_subspace picks the best combination and trains it on all tasks",
   expect_setequal(results$learner, c("Box", "wide"))
   expect_false(is.unsorted(results$mean_regret))
   expect_identical(tuned$best, results[1, ])
+  expect_identical(summary(tuned), results)
   best <- tuned$learner
   expect_identical(best$param_set$values$top_frac, tuned$best$top_frac)
   expect_identical(best$param_set$values$min_width, if (tuned$best$learner == "wide") 0.5 else 0.01)

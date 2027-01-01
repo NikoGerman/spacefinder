@@ -194,13 +194,17 @@
 #' changes the other. Use `learner$clone(deep = TRUE)` for an independent copy.
 #'
 #' Saving a learner with `saveRDS()` is meant for use with the same version of
-#' spacefinder. Keep the data or the task, so that you can train again. A learner
-#' that was trained with another version warns once. A search space from
+#' spacefinder, because the file also contains the code of the learner. With
+#' another version, a saved learner warns once. Then create a new one, e.g. with
+#' `LearnerSubspaceBox$new()`, and train it. Training the saved one again would
+#' still run its old code. So keep the data or the task. A search space from
 #' `$as_search_space()` can be stored and used without spacefinder.
 #'
 #' A saved learner also contains past data: the rows of `$outliers` with all
-#' columns, and the positions of all top runs. Share the search space instead if
-#' the data are confidential.
+#' columns, and the positions of all top runs. A sampler with the density
+#' `"top_runs"` contains the positions of the top runs in the region, and the
+#' results of [resample_subspace()] and [tune_subspace()] the names of all tasks.
+#' Share the search space instead if the data are confidential.
 #' @seealso [as_task_subspace()] to prepare the data, [resample_subspace()] and
 #'   [tune_subspace()] to check and choose, [summary.LearnerSubspace],
 #'   [coef.LearnerSubspace] and [autoplot.LearnerSubspace] to look at a region.
@@ -240,6 +244,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
           "Use a specific learner, e.g. `LearnerSubspaceBox$new()`.", call. = FALSE
         )
       }
+      private$.version <- package_version_loaded()
       private$.param_set <- param_set
       private$.param_set$values <- values
       private$.settings()
@@ -289,8 +294,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       }
 
       model <- list(
-        version = package_version_loaded(), param_set = param_set, spec = spec,
-        by = task$by, levels = task$levels,
+        param_set = param_set, spec = spec, by = task$by, levels = task$levels,
         settings = settings, regions = regions, outliers = outliers,
         volume = vapply(regions, region_volume, numeric(1)),
         n_top = sum(lengths(outside)),
@@ -353,7 +357,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' The region as a search space for tuners, for example random search, grid
     #' search or Bayesian optimisation. See the section "Tuning inside the
     #' region".
-    #' @param level (`character(1)` or `NULL`) A value of the `by` column, to get
+    #' @param level (`character(1)`, `logical(1)` or `NULL`) A value of the `by` column, to get
     #'   the space for this value only, without the column itself. With `NULL`,
     #'   the space covers all values and contains the column as a parameter. Leave
     #'   it out if there is no `by` column.
@@ -369,7 +373,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' contain combinations that do not belong to the region, and are a little too
     #' wide if the region reaches beyond the limits of the search space. Use
     #' `$as_search_space()` to keep it.
-    #' @param level (`character(1)`) A value of the `by` column. Required if there
+    #' @param level (`character(1)` or `logical(1)`) A value of the `by` column. Required if there
     #'   is one, because each value has its own bounds.
     #' @return A new `ParamSet`.
     as_param_set = function(level = NULL) {
@@ -384,7 +388,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' `logscale = TRUE`. `$sample(n)$transpose()` returns them on the original
     #' scale. Use it only with a search space that has the same log scales, not
     #' with one that has its own `trafo`.
-    #' @param level (`character(1)` or `NULL`) A value of the `by` column. With
+    #' @param level (`character(1)`, `logical(1)` or `NULL`) A value of the `by` column. With
     #'   `NULL`, the values are drawn equally often and included as a column.
     #' @return A [paradox::Sampler]. Its parameters have the names and bounds of
     #'   the original search space.
@@ -398,7 +402,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' Random configurations from the region, to try first on a new task. They are
     #' drawn as by `$as_sampler()`.
     #' @param n (`integer(1)`) Number of configurations.
-    #' @param level (`character(1)` or `NULL`) As for `$as_sampler()`.
+    #' @param level (`character(1)`, `logical(1)` or `NULL`) As for `$as_sampler()`.
     #' @return A [paradox::Design] with `n` configurations, as
     #'   `$as_sampler(level)$sample(n)` returns it. Its parameters are those of the
     #'   original search space, plus the `by` column if there is one and `level` is
@@ -516,6 +520,8 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     .param_set = NULL,
     # NULL before training, see `$train()` for the elements
     .model = NULL,
+    # the version that created the learner, and so the version of its methods
+    .version = NULL,
     # the session in which the warning about another version was given
     .warned_in = NULL,
 
@@ -527,6 +533,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
 
     # The settings, checked again because paradox allows removing values
     .settings = function() {
+      check_version(private)
       values <- private$.param_set$values
       absent <- setdiff(private$.param_set$ids(tags = "required"), names(values))
       if (length(absent) > 0) {
@@ -556,15 +563,17 @@ package_version_loaded <- function() unname(getNamespaceVersion("spacefinder"))
 # identical to it, so it warns again in each new session
 session <- new.env(parent = emptyenv())
 
-# Warns once if the learner was trained with another version
+# Warns once if the learner comes from another version. Its methods do, too, even after
+# training it again, so only a new learner helps.
 check_version <- function(private) {
-  trained <- private$.model$version
+  created <- private$.version
   installed <- package_version_loaded()
-  if (!identical(trained, installed) && !identical(private$.warned_in, session)) {
+  if (!identical(created, installed) && !identical(private$.warned_in, session)) {
     private$.warned_in <- session
     warning(
-      "This learner was trained with spacefinder ", trained, ", but ", installed,
-      " is installed. If something fails, train it again.", call. = FALSE
+      "This learner was created with spacefinder ", created, ", but ", installed,
+      " is installed. Create a new learner, e.g. `LearnerSubspaceBox$new()`, and ",
+      "train it.", call. = FALSE
     )
   }
 }
