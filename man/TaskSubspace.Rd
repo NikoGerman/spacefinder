@@ -31,7 +31,8 @@ task
 head(task$top(0.1))
 }
 \seealso{
-\code{\link[=as_task_subspace]{as_task_subspace()}}
+\code{\link[=as_task_subspace]{as_task_subspace()}}, which creates it, also from 'mlr3' tuning.
+\link{LearnerSubspace} learns a region from it.
 }
 \section{Active bindings}{
   \if{html}{\out{<div class="r6-active-bindings">}}
@@ -122,10 +123,11 @@ One region is learned for each of its values.}
 \subsection{\code{TaskSubspace$top()}}{
   The best configurations of each task, and of each value of \code{by}.
 
-From a group of \code{n} rows at least \code{max(1, ceiling(top_frac * n))} are
-kept. All rows that tie with the last of these are kept too, so the
-result does not depend on the row order but can be larger than
-\code{top_frac} suggests.
+From a group of \code{n} rows, the best \code{max(1, ceiling(top_frac * n))} are
+kept. Rows with equal results at this cut-off are either all kept or all
+left out, whichever comes closer to this number, so the result does not
+depend on the row order. The rows with the best result always stay. If
+many rows share it, the result is larger than \code{top_frac} suggests.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{TaskSubspace$top(top_frac = 0.1)}

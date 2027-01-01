@@ -10,7 +10,8 @@
 #' object cannot be changed afterwards.
 #'
 #' @return A `TaskSubspace` object.
-#' @seealso [as_task_subspace()]
+#' @seealso [as_task_subspace()], which creates it, also from 'mlr3' tuning.
+#'   [LearnerSubspace] learns a region from it.
 #' @importFrom R6 R6Class
 #' @export
 #' @examples
@@ -113,10 +114,11 @@ TaskSubspace <- R6::R6Class("TaskSubspace",
     #' @description
     #' The best configurations of each task, and of each value of `by`.
     #'
-    #' From a group of `n` rows at least `max(1, ceiling(top_frac * n))` are
-    #' kept. All rows that tie with the last of these are kept too, so the
-    #' result does not depend on the row order but can be larger than
-    #' `top_frac` suggests.
+    #' From a group of `n` rows, the best `max(1, ceiling(top_frac * n))` are
+    #' kept. Rows with equal results at this cut-off are either all kept or all
+    #' left out, whichever comes closer to this number, so the result does not
+    #' depend on the row order. The rows with the best result always stay. If
+    #' many rows share it, the result is larger than `top_frac` suggests.
     #' @param top_frac (`numeric(1)`) Share of each group to keep, in (0, 1].
     #' @return A `data.table` with the selected rows in their original order, all
     #'   columns of the data and a column `.weight`. Within each value of `by`
@@ -318,7 +320,12 @@ select_top <- function(data, target, direction, task_col, by, top_frac) {
     k <- max(1, ceiling(top_frac * length(rows) * (1 - 1e-12)))
     threshold <- sort(score[rows], decreasing = TRUE)[k]
     # equal scores can differ in the last bits, e.g. after averaging over folds
-    rows[score[rows] >= threshold - 1e-12 * abs(threshold)]
+    tolerance <- 1e-12 * abs(threshold)
+    with_ties <- rows[score[rows] >= threshold - tolerance]
+    better <- rows[score[rows] > threshold + tolerance]
+    # Ties at the cut-off are kept or left out together, so that the order of the rows
+    # does not matter. What comes closer to k wins; the best scores always stay.
+    if (length(better) > 0 && k - length(better) < length(with_ties) - k) better else with_ties
   })
 
   group_level <- vapply(groups, function(rows) level[rows[1]], integer(1))

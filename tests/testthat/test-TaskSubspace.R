@@ -40,21 +40,42 @@ test_that("minimising 1 - auc selects the same rows as maximising auc", {
   )
 })
 
-test_that("top rows are the best of their group, including all ties", {
+test_that("top rows are the best of their group, and ties stay together", {
   data <- runs()
   data$row <- seq_len(nrow(data))
   top <- make(data)$top(0.2)
   expect_false(is.unsorted(top$row, strictly = TRUE))
   for (group in split(data, list(data$task, data$opt), drop = TRUE)) {
     kept <- group$row %in% top$row
-    expect_gte(sum(kept), ceiling(0.2 * nrow(group) - 1e-9))
     if (!all(kept)) {
       expect_gt(min(group$auc[kept]), max(group$auc[!kept]))
     }
+    # no other cut between different results comes closer to the wanted number
+    k <- ceiling(0.2 * nrow(group) - 1e-9)
+    possible <- cumsum(rev(table(group$auc)))
+    expect_equal(abs(sum(kept) - k), min(abs(possible - k)))
   }
   # all tied: everything is kept
   data$auc <- 0.7
   expect_identical(make(data)$top(0.01)$row, data$row)
+})
+
+test_that("many equal results at the cut-off are left out, equal best results stay", {
+  kept <- function(auc, top_frac = 0.1) {
+    data <- data.frame(learning_rate = 0.1, max_depth = 1:100, auc = auc)
+    wide <- paradox::ps(learning_rate = paradox::p_dbl(0, 1), max_depth = paradox::p_int(1, 100))
+    make(data, param_set = wide, task_col = NULL, by = NULL)$top(top_frac)$max_depth
+  }
+  # 8 clear winners, then 60 equal results: 10 are wanted, 8 is closer than 68
+  expect_identical(kept(rep(c(0.9, 0.8, 0.5), c(8, 60, 32))), 1:8)
+  # 4 winners, then 8 equal results: 12 is closer to 10 than 4
+  expect_identical(kept(rep(c(0.9, 0.8, 0.5), c(4, 8, 88))), 1:12)
+  # equally close: the larger set
+  expect_identical(kept(rep(c(0.9, 0.8, 0.5), c(8, 4, 88))), 1:12)
+  # results that differ only by rounding are one tie
+  expect_identical(kept(rep(c(0.9, 0.1 + 0.2, 0.3, 0.1), c(4, 3, 23, 70))), 1:4)
+  # the best result is never cut
+  expect_identical(kept(rep(c(0.9, 0.5), c(70, 30))), 1:70)
 })
 
 test_that("the selection does not depend on the row order", {
