@@ -91,8 +91,8 @@ random forests it was usually worse, because their best settings differ
 between data sets. `resample_subspace()` tells you which case yours is.
 
 Bayesian optimisation finds good areas by itself, so a region helps it
-less. There, use the region for the first configurations and then let
-the tuner search everywhere. The guide [When does a region
+less. There, use the region for the first configurations at most, and
+then let the tuner search everywhere. The guide [When does a region
 help?](https://nikogerman.github.io/spacefinder/articles/when-it-helps.html)
 has the numbers.
 

@@ -178,6 +178,12 @@ test_that("a learner from another version warns once, also after training it aga
   # once, not for each of the folds
   warnings <- testthat::capture_warnings(resample_subspace(svm_task(), copy, folds = 3))
   expect_length(warnings, 1)
+  other <- LearnerSubspaceBox$new()
+  other$.__enclos_env__$private$.version <- "0.0.1"
+  warnings <- testthat::capture_warnings(
+    tune_subspace(svm_task(), other, top_frac = c(0.1, 0.2), folds = 3)
+  )
+  expect_length(warnings, 1)
 })
 
 test_that("coef() and summary() need a trained learner", {

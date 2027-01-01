@@ -180,8 +180,9 @@ next configuration. There are two ways to combine it with a region.
 from the region**: evaluate a few configurations from it first. The tuner then goes on
 in your whole `space` and can leave the region again.
 
-**We recommend the second way.** In our test it was better at the start and rarely worse
-later, while staying inside the region could miss the best area. See
+**We recommend the second way.** In our test it helped at the start on some data
+sets and was rarely clearly worse later, while staying inside the region could miss the
+best area. Draw the start with `density = "top_runs"`, as we did in the test. See
 [When does a region help?](when-it-helps.html#and-with-bayesian-optimisation).
 
 With its default settings, mlr3mbo also needs the packages mlr3learners, DiceKriging,

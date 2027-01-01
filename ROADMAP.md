@@ -267,11 +267,11 @@ Gain over Bayesian optimisation in the whole space, per data set:
 | started in the box | 10 | 0.003 (0.000 to 0.033) | 55% / 36% | 27 / 6 of 78 |
 | started in the box | 30 | 0.000 (0.000 to 0.002) | 55% / 28% | 2 / 2 of 78 |
 
-- **For a typical data set there is no clear gain** over Bayesian optimisation; both intervals touch 0. The better means come from some data sets with a large gain at the start, above all decision trees (half of the large gains after 10 evaluations), for which the tie rule was made. Without them the means after 10 evaluations are 0.091 (whole), 0.088 (box) and 0.074 (started in the box).
-- **Staying in the box can hurt later:** after 30 evaluations it is worse on average, and far worse on 7 data sets whose best area it misses.
-- **Starting in the region and then searching everywhere** keeps the early gain and rarely hurts. This is what the documentation recommends for Bayesian optimisation.
-- **Random forests** were worse with a region in every way, as in iteration 11.
-- **Limits:** a forest instead of real training; small differences after 30 evaluations may be its noise; a cheap search for the next point (1000 random points); in 78 of about 4700 steps in the box, the Gaussian process failed and a random point was used.
+- **For a typical data set there is no clear gain** over Bayesian optimisation; both intervals touch 0. The better means come from some data sets with a large gain at the start, above all decision trees (half of the large gains after 10 evaluations), for which the tie rule was made. Their space also has `cp` on a linear scale, where a log scale alone helps as much. Without them, the means after 10 evaluations are 0.091 (whole), 0.088 (box) and 0.074 (started in the box), and the median gain of the last is 0.000 (-0.001 to 0.004).
+- **Staying in the box can hurt later:** after 30 evaluations it is clearly worse on 7 data sets whose best area it misses, and for most there is no difference. The slightly worse mean (0.043 against 0.035) comes from two of them.
+- **Starting in the region and then searching everywhere** keeps the early gain and is rarely clearly worse (6 of 78 after 10 evaluations, 4 of them random forests; 2 of 78 after 30). This is what the documentation recommends for Bayesian optimisation.
+- **Random forests** were worse with a region in every way, as in iteration 11. Staying in the box was also worse on average for the polynomial SVM (0.041 against 0.005 after 30 evaluations) and for nearest neighbours (0.030 against 0.000).
+- **Limits:** a forest instead of real training; small differences after 30 evaluations may be its noise; a cheap search for the next point (1000 random points); in 78 of 5520 steps in the box, the Gaussian process failed and a random point was used, all for nearest neighbours, whose box has fewer than 30 different values. (4) and (6) differ in two things: where they search after the start, and the draws of the start (even against `top_runs`).
 
 ## 7. Iterations
 

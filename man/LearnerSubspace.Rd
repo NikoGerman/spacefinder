@@ -187,8 +187,8 @@ mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 first. The tuner then starts from their results instead of its own first
 configurations. They count towards the limit of the terminator. Afterwards it
 searches all of \code{space}, not only the region. In tests on 78 pairs of an algorithm
-and a data set, this was safer than searching only the region, which was worse on
-average after 30 evaluations.
+and a data set, with the start drawn with \code{density = "top_runs"}, this was safer than
+searching only the region, which missed the best area of a few data sets.
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3mbo)
 tuner <- tnr("mbo")

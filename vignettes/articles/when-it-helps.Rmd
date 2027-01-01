@@ -129,7 +129,7 @@ transfer <- transfer[left_out == FALSE, .(regret = mean(regret)),
   by = .(algorithm, task, way, n_evals)]
 ways <- c(random_full = "random search, whole space", random_box = "random search, box",
   mbo_full = "Bayesian opt., whole space", mbo_box = "Bayesian opt., only the box",
-  mbo_start_box = "Bayesian opt., started in the box")
+  mbo_start_box = "Bayesian opt., started in the box (top_runs)")
 transfer <- transfer[way %in% names(ways)]
 transfer[, way := factor(ways[way], ways)]
 knitr::kable(dcast(transfer, way ~ n_evals, value.var = "regret", fun.aggregate = mean),
@@ -152,11 +152,16 @@ knitr::kable(compare[, .(clearly_better = sum(gain > 0.05), clearly_worse = sum(
 What this says:
 
 * **At the start a region can help a lot**, but only on some data sets, above all for
-  decision trees. For a typical one the gain is close to 0 (`median_gain`).
-* **Later, staying inside the region can hurt.** After 30 evaluations it is worse on
-  average, because the region misses the best area of some data sets.
-* **Start in the region, then search everywhere.** This keeps the early gain and rarely
-  hurts. [Tune inside a region](tuners.html#bayesian-optimisation) shows how.
+  decision trees. Their search space has `cp` on a linear scale, and a log scale alone
+  would help there, too (see [A complete example](complete-example.html)). For a typical
+  data set the gain is close to 0 (`median_gain`).
+* **Later, staying inside the region can hurt.** For most data sets it makes no
+  difference, but for a few the region misses the best area, and the loss is large.
+* **Start in the region, then search everywhere.** This keeps the early gain and is rarely
+  clearly worse. The exception are random forests, where no kind of region helped.
+  [Tune inside a region](tuners.html#bayesian-optimisation) shows how.
+
+The start used draws with `density = "top_runs"`. Even draws as a start were not tested.
 
 XGBoost is practically missing here: the forest could describe only 1 of its 15 data sets.
 

@@ -191,8 +191,8 @@ c(wanted_2 = nrow(tied$top(0.2)), wanted_5 = nrow(tied$top(0.5)))
 
 Asking for 2 runs gives 1 here, and asking for 5 gives 6.
 
-A learner saved with another version warns when you use it. Create a new one and train it if something
-fails. See
+A learner saved with another version warns when you use it. Create a new one then, and train it.
+See
 [Save, share and report a region](share-a-region.html#versions).
 
 ### The region excludes the best value that I know
