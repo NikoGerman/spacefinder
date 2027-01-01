@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nothing to do on Windows: whoever can run this script has Rtools and so a compiler.
+# Without this file, R would warn about the script `configure`.
+exit 0

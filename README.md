@@ -97,6 +97,30 @@ later rounds inside a learned region as well, also give the original search spac
 The package is being rewritten towards version 1.0.0, so details may
 still change. See [NEWS.md](NEWS.md) for changes.
 
+## Installation
+
+The new version is not on CRAN yet. Install it from GitHub:
+
+``` r
+# install.packages("remotes")
+remotes::install_github("NikoGerman/spacefinder@rewrite")
+```
+
+Part of the package is written in C. On a Mac or on Linux, if it cannot be compiled, a
+message says so and the package uses a slower version in R instead. On Windows
+without [Rtools](https://cran.r-project.org/bin/windows/Rtools/), or if the program
+`make` is missing, leave the C code out yourself:
+
+``` r
+install.packages(
+  "https://github.com/NikoGerman/spacefinder/archive/refs/heads/rewrite.tar.gz",
+  repos = NULL, type = "source", INSTALL_opts = c("--no-configure", "--no-libs")
+)
+```
+
+This needs the packages checkmate, data.table, paradox and R6, which
+`install.packages()` does not add here by itself.
+
 ## Old version
 
 The previous implementation remains available from the tag

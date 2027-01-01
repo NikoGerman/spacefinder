@@ -411,3 +411,27 @@ halve the time, but made single regions up to 74% larger.
 with a single parameter stopped with an error, because the old solver selected more
 points than there were. This is fixed and tested. Running the tests takes
 about 50 seconds as on CRAN (89 before), although four slow tests now run there too.
+
+## Two solvers (1 January 2027)
+
+**Planned:** Niko asked for the R solver as a fallback if compiling the C code
+fails, with a message, and for a choice between the two.
+
+**What happened:** the script `configure` compiles the C code once as a test. If that
+fails, it sets `src/` aside, so R installs the package without it. A message appears
+during the installation and when the package is attached. The setting `solver` of the
+ellipsoid and the parallelotope chooses between `"auto"`, `"C"` and `"R"`. One GitHub
+job now runs all checks with a broken compiler.
+
+**Limits:** the script cannot help where R stops before it runs: on Windows without
+Rtools, and on Linux without the program `make`. There, the options `--no-configure
+--no-libs` install the package without the C code. Ready-made packages from CRAN
+contain it, so most users will never notice any of this.
+
+**Do both give the same regions?** Without outliers yes, in 49 of 50 cases (one
+parallelotope was 6% smaller with R). With outliers, 12% of the regions differed by
+more than 0.1% in size, by 6% at most and in both directions. The searches for
+outliers use rough solutions, which differ a little, and then sometimes leave out
+other points. R takes 3 to 11 times as long.
+
+**Example:** a parallelotope from `svm_runs` takes 0.15 seconds with C and 1.4 with R.

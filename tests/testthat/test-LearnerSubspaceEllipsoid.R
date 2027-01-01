@@ -204,7 +204,7 @@ test_that("many hyperparameters and few configurations work", {
 test_that("settings are validated and explained", {
   learner <- ellipsoid()
   expect_identical(learner$param_set$values,
-    list(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01))
+    list(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01, solver = "auto"))
   expect_error(ellipsoid(top_frac = 10), "`top_frac` must be .* between 1e-06 and 1")
   expect_error(ellipsoid(max_outlier_frac = 0.6), "`max_outlier_frac` .* between 0 and 0.5")
   expect_error(ellipsoid(min_width = 0), "`min_width` .* between 1e-04 and 1")

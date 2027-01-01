@@ -225,7 +225,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 - **Depends:** R (>= 4.3.0)
 - **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1).
-- **Compiled code:** one C file, `src/enclose_points.c`, for the solver of the ellipsoid and the parallelotope. It uses nothing but R's own API, so there is no dependency. The tests compare it with a version in R. Everything else stays in R
+- **Compiled code:** one C file, `src/enclose_points.c`, for the solver of the ellipsoid and the parallelotope. It uses nothing but R's own API, so there is no dependency. `R/enclose_points_r.R` is the same solver in R: the fallback if compiling fails, and the reference in the tests. Everything else stays in R
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
 - **Removed:** knitr (from Imports), generics, patchwork, scales
 

@@ -20,3 +20,4 @@ data-raw/
 ^.*\.tar\.gz$
 ^tests/testthat/_problems$
 ^src/.*\.(o|so|dll)$
+^src-not-compiled$

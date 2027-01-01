@@ -62,6 +62,20 @@
 #' * A configuration that is left out but lies in the final parallelotope anyway
 #'   does not count as an outlier.
 #'
+#' # Solver
+#'
+#' The calculation behind this learner exists twice in the package: in C, and in R
+#' for computers on which the C code cannot be compiled. R is 3 to 11 times slower.
+#' Nothing needs to be done: if compiling fails during the installation, a message
+#' says so and the package uses R. The setting `solver` can change this:
+#'
+#' * `"auto"` (default): C if it is installed, otherwise R.
+#' * `"C"`: C, or an error if it is not installed.
+#' * `"R"`: always R.
+#'
+#' Both solve the same problem equally well. If configurations may be left out, they
+#' sometimes choose different ones, so the regions can differ a little.
+#'
 #' See [LearnerSubspace] for more on the settings, the results and how to copy a
 #' learner. In spacefinder 0.2 a similar shape was called "Polygon".
 #' @seealso [LearnerSubspaceBox] and [LearnerSubspaceEllipsoid] for the other
@@ -104,17 +118,25 @@ LearnerSubspaceParallelotope <- R6::R6Class("LearnerSubspaceParallelotope",
     #'   0.5.
     #' @param min_width (`numeric(1)`) Smallest width of the parallelotope in every
     #'   direction, as a share of the range of a hyperparameter, between 1e-4 and 1.
-    initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01) {
+    #' @param solver (`character(1)`) `"auto"`, `"C"` or `"R"`, see the section
+    #'   "Solver".
+    initialize = function(top_frac = 0.1, max_outlier_frac = 0.1, min_width = 0.01,
+                          solver = "auto") {
       values <- list(
         top_frac = top_frac, max_outlier_frac = max_outlier_frac, min_width = min_width
       )
-      super$initialize(common_settings(), check_common_settings(values))
+      check_common_settings(values)
+      super$initialize(
+        c(common_settings(), solver_setting()), c(values, list(solver = check_solver(solver)))
+      )
     }
   ),
   private = list(
     .fit = function(u, weight, spec, settings) {
-      kept <- trim_parallelotope(u, weight, settings$max_outlier_frac, settings$min_width)
-      fit <- enclose_in_frames(u[kept, , drop = FALSE], settings$min_width)
+      fit <- with_solver(settings$solver, {
+        kept <- trim_parallelotope(u, weight, settings$max_outlier_frac, settings$min_width)
+        enclose_in_frames(u[kept, , drop = FALSE], settings$min_width)
+      })
       new_region("parallelotope", fit$A, fit$b, spec$ids)
     }
   )

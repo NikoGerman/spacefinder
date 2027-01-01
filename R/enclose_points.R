@@ -47,7 +47,31 @@
 enclose_points <- function(u, min_width, gap = 1e-6, give_up = Inf,
                            distance = spread_norm(u, rep(1, nrow(u)), min_width),
                            shape = "ellipsoid") {
-  .Call(C_enclose_points, u, min_width, gap, give_up, distance, shape == "ellipsoid")
+  if (solver$choice == "R" || is.null(solver$compiled)) {
+    return(enclose_points_r(u, min_width, gap, give_up, distance, shape))
+  }
+  solver$compiled(u, min_width, gap, give_up, distance, shape == "ellipsoid")
+}
+
+# `compiled` calls the C code, or is NULL if the package was installed without it, see
+# .onLoad(). `choice` is the learner's setting `solver` during training.
+solver <- new.env(parent = emptyenv())
+solver$compiled <- NULL
+solver$choice <- "auto"
+
+# evaluate `code` with the solver "auto", "C" or "R"
+with_solver <- function(choice, code) {
+  if (choice == "C" && is.null(solver$compiled)) {
+    stop(
+      "`solver = \"C\"` is not available, because spacefinder was installed without its C ",
+      "code. Use `solver = \"auto\"` or \"R\", or install it again with a compiler.",
+      call. = FALSE
+    )
+  }
+  before <- solver$choice
+  on.exit(solver$choice <- before)
+  solver$choice <- choice
+  code
 }
 
 # norm(A u + b) per point, for a symmetric A

@@ -20,5 +20,4 @@
 #'
 #' @keywords internal
 #' @importFrom data.table set
-#' @useDynLib spacefinder, .registration = TRUE
 "_PACKAGE"

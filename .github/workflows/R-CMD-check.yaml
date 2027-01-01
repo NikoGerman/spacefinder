@@ -19,7 +19,7 @@ jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
 
-    name: ${{ matrix.config.os }} (${{ matrix.config.r }})
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }}${{ matrix.config.without-c && ', without C' || '' }})
 
     strategy:
       fail-fast: false
@@ -30,6 +30,8 @@ jobs:
           - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,   r: 'release'}
           - {os: ubuntu-latest,   r: 'oldrel-1'}
+          # the C compiler fails, so the package must fall back to its solver in R
+          - {os: ubuntu-latest,   r: 'release', without-c: 'true'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -49,6 +51,31 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
           needs: check
+
+      # R checks the script `configure` with checkbashisms and warns if it is missing.
+      # Windows has no package for it, so an empty one stands in there.
+      - name: Install checkbashisms (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y devscripts
+
+      - name: Install checkbashisms (macOS)
+        if: runner.os == 'macOS'
+        run: brew install checkbashisms
+
+      - name: Replace checkbashisms (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/stub"
+          echo "@exit /b 0" > "$HOME/stub/checkbashisms.bat"
+          cygpath -w "$HOME/stub" >> "$GITHUB_PATH"
+
+      - name: Disable the C compiler
+        if: matrix.config.without-c
+        run: |
+          mkdir -p ~/.R
+          echo "CC=/bin/false" >> ~/.R/Makevars
+          echo "SPACEFINDER_WITHOUT_C=true" >> "$GITHUB_ENV"
 
       - uses: r-lib/actions/check-r-package@v2
         with:

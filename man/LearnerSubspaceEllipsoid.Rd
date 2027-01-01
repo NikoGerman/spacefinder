@@ -50,6 +50,21 @@ is fitted. \verb{$bounds} gives whole numbers for them.
 \item A configuration that is left out but lies in the final ellipsoid anyway does
 not count as an outlier.
 }
+}
+
+\section{Solver}{
+The calculation behind this learner exists twice in the package: in C, and in R
+for computers on which the C code cannot be compiled. R is 3 to 11 times slower.
+Nothing needs to be done: if compiling fails during the installation, a message
+says so and the package uses R. The setting \code{solver} can change this:
+\itemize{
+\item \code{"auto"} (default): C if it is installed, otherwise R.
+\item \code{"C"}: C, or an error if it is not installed.
+\item \code{"R"}: always R.
+}
+
+Both solve the same problem equally well. If configurations may be left out, they
+sometimes choose different ones, so the regions can differ a little.
 
 See \link{LearnerSubspace} for more on the settings, the results and how to copy a
 learner.
@@ -122,7 +137,8 @@ prepare the data.
     \preformatted{LearnerSubspaceEllipsoid$new(
   top_frac = 0.1,
   max_outlier_frac = 0.1,
-  min_width = 0.01
+  min_width = 0.01,
+  solver = "auto"
 )}
     \if{html}{\out{</div>}}
   }
@@ -135,6 +151,8 @@ past task to learn from, between 1e-6 and 1.}
 configurations that the ellipsoid may leave out, between 0 (none) and 0.5.}
       \item{\code{min_width}}{(\code{numeric(1)}) Smallest width of the ellipsoid in every
 direction, as a share of the range of a hyperparameter, between 1e-4 and 1.}
+      \item{\code{solver}}{(\code{character(1)}) \code{"auto"}, \code{"C"} or \code{"R"}, see the section
+"Solver".}
     }
     \if{html}{\out{</div>}}
   }

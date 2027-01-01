@@ -401,6 +401,18 @@ common_settings <- function() {
   )
 }
 
+# For learners that use `enclose_points()`
+solver_setting <- function() {
+  paradox::ps(solver = paradox::p_fct(c("auto", "C", "R"), tags = "required"))
+}
+
+check_solver <- function(solver) {
+  if (!checkmate::test_choice(solver, c("auto", "C", "R"))) {
+    stop("`solver` must be \"auto\", \"C\" or \"R\".", call. = FALSE)
+  }
+  solver
+}
+
 # Like the check by paradox, but the message says what a setting means
 check_common_settings <- function(values) {
   meaning <- c(

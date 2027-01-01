@@ -1,0 +1,32 @@
+#!/bin/sh
+# Try to compile the solver in src/. If that fails, for example because there is no
+# compiler, install the package without it: the package then uses the same solver
+# written in R (see R/enclose_points.R). R skips the compilation if there is no src/.
+
+unused=src-not-compiled
+
+# after a failed attempt in the same folder, try again
+if test ! -d src && test -d "$unused"; then
+  mv "$unused" src
+fi
+test -d src || exit 0
+
+: "${R_HOME:=`R RHOME`}"
+tmp=`mktemp -d 2>/dev/null` || exit 0
+trap 'rm -rf "$tmp"' 0
+cp src/*.c src/*.h "$tmp"
+if (cd "$tmp" && "${R_HOME}/bin/R" CMD SHLIB -o spacefinder_test.so *.c) > "$tmp/log" 2>&1; then
+  echo "The C compiler works. The fast solver is installed."
+else
+  tail -n 5 "$tmp/log"
+  echo "------------------------------------------------------------------------"
+  echo "The C code of spacefinder could not be compiled (see above), probably"
+  echo "because there is no C compiler. The package is installed without it and"
+  echo "uses its solver in R, which is slower. For the fast one, install a"
+  echo "compiler (macOS: xcode-select --install; Debian or Ubuntu: apt install"
+  echo "r-base-dev) and then the package again."
+  echo "------------------------------------------------------------------------"
+  rm -rf "$unused"
+  mv src "$unused"
+fi
+exit 0

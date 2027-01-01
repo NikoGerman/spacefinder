@@ -47,6 +47,9 @@ Start of a rewrite towards 1.0.0.
 
 * Learning an ellipsoid or a parallelotope is 3 to 15 times as fast as in the first
   version, mainly because the solver is now written in C. This adds no dependency.
+* If the C code cannot be compiled, the package installs anyway, says so and uses the
+  same solver written in R. The new setting `solver` of both learners chooses
+  between `"auto"`, `"C"` and `"R"`.
 * Added `R CMD check` on GitHub Actions, including a weekly scheduled run.
 
 # spacefinder 0.2.2

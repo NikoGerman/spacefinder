@@ -151,14 +151,25 @@ test_that("points missed by the first selection are added", {
   expect_equal(fit$log_volume, enclose_points(u, 0.01)$log_volume, tolerance = 1e-5)
 })
 
-# --- C code against the version in R -------------------------------------------
+original <- enclose_points_r
+
+# --- the solver in C against the one in R -------------------------------------
+
+has_c <- function() !is.null(solver$compiled)
+in_r <- function(...) with_solver("R", enclose_points(...))
+
+test_that("the C code is installed, unless it was left out on purpose", {
+  # Otherwise a build problem would only show as a slow package
+  skip_if(nzchar(Sys.getenv("SPACEFINDER_WITHOUT_C")))
+  expect_true(has_c())
+})
 
 shapes <- c("ellipsoid", "parallelotope")
 
 expect_same <- function(u, min_width, gap = 1e-6) {
   for (shape in shapes) {
     fit <- enclose_points(u, min_width, gap, shape = shape)
-    reference <- reference_barrier(u, min_width, gap, shape = shape)
+    reference <- in_r(u, min_width, gap, shape = shape)
     expect_lt(abs(fit$log_volume - reference$log_volume), 2 * gap)
     # inside all constraints, not only almost
     expect_lte(max(fit_norm(fit, u, shape)), 1 + 1e-9)
@@ -171,7 +182,7 @@ expect_same <- function(u, min_width, gap = 1e-6) {
   }
 }
 
-test_that("the C code and the reference agree for 1 to 10 parameters", {
+test_that("C and R agree for 1 to 10 parameters", {
   withr::with_seed(11, for (p in 1:10) {
     expect_same(matrix(runif(3 * p * p), 3 * p), 0.01)
     # more points than it starts with
@@ -201,7 +212,7 @@ test_that("they agree with a large gap, and about giving up", {
     u <- matrix(runif(15 * p), 15)
     expect_same(u, 0.01, gap = 0.02)
     for (shape in shapes) {
-      best <- reference_barrier(u, 0.01, shape = shape)$log_volume
+      best <- in_r(u, 0.01, shape = shape)$log_volume
       for (size in c(1e-3, 0.1, 3)) {
         # certain that it is larger, and certain that it is not
         give_up <- function(limit) {
@@ -217,7 +228,7 @@ test_that("they agree with a large gap, and about giving up", {
 test_that("unusable input stops with an error", {
   u <- withr::with_seed(14, matrix(runif(20), 10))
   distance <- rep(1, 10)
-  for (shape in shapes) {
+  for (choice in c("auto", "R")) for (shape in shapes) with_solver(choice, {
     for (bad in c(NA, NaN, Inf, -Inf)) {
       expect_error(enclose_points(replace(u, 3, bad), 0.01, 1e-3, Inf, distance, shape),
         "missing or infinite")
@@ -232,5 +243,43 @@ test_that("unusable input stops with an error", {
       expect_error(enclose_points(u, 0.01, bad, Inf, distance, shape), "positive")
     }
     expect_error(enclose_points(u, 0.01, 1e-3, NA, distance, shape), "give_up")
+  })
+})
+
+test_that("the user can choose the solver", {
+  task <- svm_task()
+  used <- character()
+  local_mocked_bindings(enclose_points_r = function(...) {
+    used <<- "R"
+    original(...)
+  })
+  for (class in list(LearnerSubspaceEllipsoid, LearnerSubspaceParallelotope)) {
+    learner <- class$new(top_frac = 0.03, max_outlier_frac = 0)
+    expect_identical(learner$param_set$values$solver, "auto")
+    used <- "C"
+    learner$train(task)
+    expect_identical(used, if (has_c()) "C" else "R")
+    bounds <- learner$bounds
+    volume <- learner$volume
+    learner$param_set$values$solver <- "R"
+    learner$train(task)
+    expect_identical(used, "R")
+    expect_equal(learner$volume, volume, tolerance = 1e-4)
+    expect_equal(learner$bounds, bounds, tolerance = 1e-3)
+    expect_error(class$new(solver = "fortran"), "`solver` must be")
   }
+  # back to the default, also after an error
+  expect_error(with_solver("R", stop("x")), "x")
+  expect_identical(solver$choice, "auto")
+})
+
+test_that("without the C code, R is used and C is an error", {
+  compiled <- solver$compiled
+  withr::defer(solver$compiled <- compiled)
+  solver$compiled <- NULL
+  learner <- LearnerSubspaceEllipsoid$new(top_frac = 0.03)$train(svm_task())
+  expect_true(learner$is_trained)
+  expect_message(.onAttach("", "spacefinder"), "was not compiled")
+  learner <- LearnerSubspaceEllipsoid$new(solver = "C")
+  expect_error(learner$train(svm_task()), "installed without its C code")
 })
