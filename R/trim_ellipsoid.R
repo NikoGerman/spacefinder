@@ -38,43 +38,57 @@ trim_ellipsoid <- function(u, weight, limit, min_width) {
   if (ncol(u) == 1) {
     return(trim_box(u, u, weight, limit, min_width))
   }
-  # rounded, so that rounding errors do not decide about ties
-  u <- round(u[, order(colnames(u), method = "radix"), drop = FALSE], 10)
-  sorted <- do.call(order, lapply(seq_len(ncol(u)), function(j) u[, j]))
-  u <- u[sorted, , drop = FALSE]
   # equal points are kept or left out together
-  first <- !duplicated(u)
-  group <- cumsum(first)[order(sorted)]
-  u <- u[first, , drop = FALSE]
+  points <- distinct_points(u)
+  u <- points$u
   problem <- list(
-    u = u, weight = as.vector(rowsum(weight, group)),
+    shape = "ellipsoid", u = u, weight = as.vector(rowsum(weight, points$group)),
     # the weight of one of ten tasks may add up to slightly more than 0.1
     need = 1 - limit - trim_tolerance,
     min_width = min_width, min_gain = 0.0005 * ncol(u)
   )
-  starts <- list(
-    trim_box(u, u, problem$weight, limit, min_width),
-    closest_to_mean(problem)
-  )
-  fits <- lapply(starts, function(kept) {
-    concentrate(fit_kept(problem, spread_norm(u, problem$weight * kept, min_width), kept), problem)
-  })
-  fits <- lapply(c(fits, around_points(problem)), exchange, problem = problem)
+  fits <- c(quick_fits(problem, limit), around_points(problem))
+  fits <- lapply(fits, exchange, problem = problem)
   inside <- lapply(fits, function(fit) fit$norm <= 1 + trim_tolerance)
   # exact fits, unlike in the search
   log_volume <- vapply(inside, function(kept) {
     enclose_points(u[kept, , drop = FALSE], min_width)$log_volume
   }, numeric(1))
-  inside[[pick_best(-log_volume)]][group]
+  inside[[pick_best(-log_volume)]][points$group]
 }
 
-# The smallest ellipsoid around some of the points, by default the closest ones.
+# The two fast starts, concentrated
+quick_fits <- function(problem, limit) {
+  starts <- list(
+    trim_box(problem$u, problem$u, problem$weight, limit, problem$min_width),
+    closest_to_mean(problem)
+  )
+  lapply(starts, function(kept) {
+    distance <- spread_norm(problem$u, problem$weight * kept, problem$min_width)
+    concentrate(fit_kept(problem, distance, kept), problem)
+  })
+}
+
+# The distinct points `u`, sorted, with sorted columns. `group` is the number of
+# each original point. Rounded, so that rounding errors do not decide about ties.
+distinct_points <- function(u) {
+  u <- round(u[, order(colnames(u), method = "radix"), drop = FALSE], 10)
+  sorted <- do.call(order, lapply(seq_len(ncol(u)), function(j) u[, j]))
+  u <- u[sorted, , drop = FALSE]
+  first <- !duplicated(u)
+  list(u = u[first, , drop = FALSE], group = cumsum(first)[order(sorted)])
+}
+
+# The functions below also serve trim_parallelotope(); `problem$shape` tells which
+# region they fit.
+
+# The smallest region around some of the points, by default the closest ones.
 # `norm` and `pull` are for all points.
 fit_kept <- function(problem, distance, kept = closest(distance, problem), give_up = Inf) {
   fit <- enclose_points(problem$u[kept, , drop = FALSE], problem$min_width, 0.02, give_up,
-    distance[kept])
+    distance[kept], problem$shape)
   if (!is.null(fit)) {
-    fit$norm <- ellipsoid_norm(fit, problem$u)
+    fit$norm <- fit_norm(fit, problem$u, problem$shape)
     pull <- fit$pull
     fit$pull <- numeric(nrow(problem$u))
     fit$pull[kept] <- pull
@@ -143,11 +157,16 @@ exchange <- function(fit, problem) {
     holding <- holding[order(-(fit$pull / problem$weight)[holding])]
     smaller <- NULL
     for (i in holding[seq_len(min(length(holding), 20))]) {
-      # The shape without point i, estimated from the remaining pull. A new fit
-      # takes twice the time and is not better.
-      pull <- fit$pull
-      pull[i] <- 0
-      distance <- spread_norm(problem$u, pull, problem$min_width)
+      # The shape without point i. For an ellipsoid it is estimated from the
+      # remaining pull; for a parallelotope the old shape is good enough. A new fit
+      # takes longer and is not better.
+      distance <- if (problem$shape == "ellipsoid") {
+        pull <- fit$pull
+        pull[i] <- 0
+        spread_norm(problem$u, pull, problem$min_width)
+      } else {
+        fit$norm
+      }
       distance[i] <- Inf
       if (sum(problem$weight[-i]) < problem$need) next
       smaller <- fit_smaller(problem, distance, fit)

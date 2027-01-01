@@ -1,27 +1,30 @@
-# Smallest ellipsoid around points, without an external solver.
+# Smallest ellipsoid or parallelotope around points, without an external solver.
 #
 # The problem in z = A u + b, with A symmetric and positive definite:
 #
 #   minimise    -log det A                (the log volume, up to a constant)
-#   subject to  ||A u + b||_2 <= 1        for every point u
+#   subject to  norm(A u + b) <= 1        for every point u
 #               eigenvalues of A <= 2 / min_width
 #
-# The semi-axes are the eigenvalues of A^-1, so the last line keeps the ellipsoid
-# at least `min_width` wide in every direction. It also gives the problem a
-# solution if the points lie in a plane or are all the same.
+# The norm is ||z||_2 for an ellipsoid and max|z| for a parallelotope. The last
+# line keeps the region at least `min_width` wide in every direction, because it
+# contains the ellipsoid ||z||_2 <= 1, whose semi-axes are the eigenvalues of
+# A^-1. It also gives the problem a solution if the points lie in a plane or are
+# all the same.
 #
 # The problem is convex and is solved with a barrier method: Newton steps on
 #
-#   -t log det A - sum(log(1 - ||z||^2)) - log det(2 / min_width I - A)
+#   -t log det A - sum(log(slack)) - log det(2 / min_width I - A)
 #
-# for growing t. Every step stays strictly inside the constraints, so the result
-# always contains the points, and the distance from the optimum is at most
-# (number of points + p) / t.
+# for growing t. The slack is 1 - ||z||^2 for each point of an ellipsoid, and
+# 1 - z_k^2 for each point and each k of a parallelotope. Every step stays
+# strictly inside the constraints, so the result always contains the points, and
+# the distance from the optimum is at most (number of slacks + p) / t.
 #
 # The unknowns are stored as the symmetric matrix B = [A b; b' 0], so that
 # (z, .) = (u, 1) B. The last column of that product is not used.
 
-#' Smallest ellipsoid around points
+#' Smallest ellipsoid or parallelotope around points
 #'
 #' @param u (`matrix`) One row per point.
 #' @param min_width (`numeric(1)`) Smallest width in every direction.
@@ -31,16 +34,20 @@
 #'   is larger than this.
 #' @param distance (`numeric()`) A guess of how far out each point is, to find the
 #'   ones that matter. It affects only the speed.
+#' @param shape (`character(1)`) `"ellipsoid"` or `"parallelotope"`. For the
+#'   latter, `A` is symmetric too, so the result depends on the axes of `u`, see
+#'   `enclose_in_frames()`.
 #' @return `NULL` after giving up, otherwise a list with `A`, `b`, `log_volume`
 #'   (-log det A) and `pull`, one value per point: how strongly it holds the
-#'   ellipsoid open (its Lagrange multiplier). They sum to at most p, and are close
+#'   region open (its Lagrange multiplier). They sum to at most p, and are close
 #'   to 0 for points away from the boundary.
 #' @noRd
 enclose_points <- function(u, min_width, gap = 1e-6, give_up = Inf,
-                           distance = spread_norm(u, rep(1, nrow(u)), min_width)) {
+                           distance = spread_norm(u, rep(1, nrow(u)), min_width),
+                           shape = "ellipsoid") {
   p <- ncol(u)
   n <- nrow(u)
-  # Few points touch the ellipsoid. Start with the outermost ones and add those
+  # Few points touch the region. Start with the outermost ones and add those
   # that end up outside.
   size <- p * (p + 3)
   active <- seq_len(n)
@@ -48,11 +55,16 @@ enclose_points <- function(u, min_width, gap = 1e-6, give_up = Inf,
     active <- order(-distance)[seq_len(size + 4)]
   }
   repeat {
-    fit <- solve_barrier(u[active, , drop = FALSE], min_width, gap, give_up)
+    fit <- solve_barrier(u[active, , drop = FALSE], min_width, gap, give_up, shape)
     if (is.null(fit)) {
       return(NULL)
     }
-    norm <- ellipsoid_norm(fit, u)
+    if (shape == "parallelotope") {
+      # The best b for this A. It matters where the minimum width leaves room.
+      z <- u %*% fit$A
+      fit$b <- -(apply(z, 2, min) + apply(z, 2, max)) / 2
+    }
+    norm <- fit_norm(fit, u, shape)
     missed <- setdiff(which(norm > 1 + gap / (4 * p)), active)
     if (length(missed) == 0) break
     furthest <- order(-norm[missed])[seq_len(min(length(missed), size / 2))]
@@ -67,9 +79,10 @@ enclose_points <- function(u, min_width, gap = 1e-6, give_up = Inf,
   )
 }
 
-# ||A u + b||_2 per point
-ellipsoid_norm <- function(fit, u) {
-  sqrt(rowSums(translate(u %*% fit$A, fit$b)^2))
+# norm(A u + b) per point, for a symmetric A
+fit_norm <- function(fit, u, shape = "ellipsoid") {
+  z <- translate(u %*% fit$A, fit$b)
+  if (shape == "ellipsoid") sqrt(rowSums(z^2)) else row_max(abs(z))
 }
 
 # Distance of each point from the weighted mean, measured by the weighted
@@ -86,7 +99,7 @@ spread_norm <- function(u, weight, min_width) {
 # multiply every row by a vector, see translate()
 stretch <- function(x, by) x * rep(by, each = nrow(x))
 
-solve_barrier <- function(u, min_width, gap, give_up) {
+solve_barrier <- function(u, min_width, gap, give_up, shape) {
   p <- ncol(u)
   m <- nrow(u)
   own <- seq_len(p)
@@ -108,6 +121,34 @@ solve_barrier <- function(u, min_width, gap, give_up) {
   first_p <- diag(rep(1:0, c(p, 1)))
   # second derivative of tr(X B Y B) / 2 for symmetric X and Y
   curvature <- function(X, Y) X[i, i] * Y[j, j] + X[i, j] * Y[j, i]
+  # pairs that make up B[, k], one column per k
+  column <- matrix(0L, p + 1, p + 1)
+  column[pair] <- column[pair[, 2:1]] <- seq_along(i)
+  # gradient and Hessian of -sum(log(slack))
+  slack_terms <- if (shape == "ellipsoid") {
+    function(z, slack) {
+      slope <- (z[, i, drop = FALSE] * u_j + z[, j, drop = FALSE] * u_i) / slack
+      moments <- crossprod(u / sqrt(slack))
+      list(
+        gradient = 2 * colSums(slope),
+        hessian = 4 * crossprod(slope) +
+          halves * (curvature(first_p, moments) + curvature(moments, first_p))
+      )
+    }
+  } else {
+    function(z, slack) {
+      gradient <- numeric(length(i))
+      hessian <- matrix(0, length(i), length(i))
+      for (k in own) {
+        # z[, k] is u %*% B[, k]
+        at <- column[, k]
+        gradient[at] <- gradient[at] + crossprod(u, 2 * z[, k] / slack[, k])
+        hessian[at, at] <- hessian[at, at] +
+          crossprod(u * (sqrt(2 * (1 + z[, k]^2)) / slack[, k]))
+      }
+      list(gradient = gradient, hessian = hessian)
+    }
+  }
   pad <- function(axes, values) {
     out <- matrix(0, p + 1, p + 1)
     out[own, own] <- axes %*% (t(axes) / values)
@@ -122,7 +163,7 @@ solve_barrier <- function(u, min_width, gap, give_up) {
     }
     z <- u %*% B
     z[, p + 1] <- 0
-    slack <- 1 - rowSums(z^2)
+    slack <- 1 - if (shape == "ellipsoid") rowSums(z^2) else z[, own, drop = FALSE]^2
     if (min(slack) <= 0) {
       return(NULL)
     }
@@ -136,12 +177,10 @@ solve_barrier <- function(u, min_width, gap, give_up) {
   improve <- function(now, t) {
     inverse <- pad(now$axes$vectors, now$axes$values)
     upper <- pad(now$axes$vectors, largest - now$axes$values)
-    slope <- (now$z[, i, drop = FALSE] * u_j + now$z[, j, drop = FALSE] * u_i) / now$slack
-    gradient <- 2 * colSums(slope) + 2 * half * (upper - t * inverse)[pair]
-    moments <- crossprod(u / sqrt(now$slack))
-    hessian <- 4 * crossprod(slope) + halves * (
-      curvature(first_p, moments) + curvature(moments, first_p) +
-        t * curvature(inverse, inverse) + curvature(upper, upper))
+    terms <- slack_terms(now$z, now$slack)
+    gradient <- terms$gradient + 2 * half * (upper - t * inverse)[pair]
+    hessian <- terms$hessian +
+      halves * (t * curvature(inverse, inverse) + curvature(upper, upper))
     unit <- 1 / sqrt(diag(hessian))
     root <- tryCatch(chol(hessian * tcrossprod(unit)), error = function(e) NULL)
     if (is.null(root)) {
@@ -169,12 +208,13 @@ solve_barrier <- function(u, min_width, gap, give_up) {
   radius <- 1.5 * max(sqrt(rowSums(u[, own, drop = FALSE]^2)), min_width / 2)
   B <- diag(rep(c(1 / radius, 0), c(p, 1)))
   now <- evaluate(B)
-  t <- m + p
-  last <- (m + p) / gap
+  constraints <- length(now$slack) + p
+  t <- constraints
+  last <- constraints / gap
   repeat {
     while (!is.null(after <- improve(now, t))) now <- after
     # the factor covers that the Newton steps stop slightly early
-    if (now$log_volume - 1.3 * (m + p) / t > give_up) {
+    if (now$log_volume - 1.3 * constraints / t > give_up) {
       return(NULL)
     }
     if (t >= last) break
@@ -183,6 +223,11 @@ solve_barrier <- function(u, min_width, gap, give_up) {
   A <- now$B[own, own, drop = FALSE]
   list(
     A = A, b = now$B[own, p + 1] - drop(A %*% centre),
-    log_volume = now$log_volume, pull = 2 / (t * now$slack)
+    log_volume = now$log_volume,
+    pull = if (shape == "ellipsoid") {
+      2 / (t * now$slack)
+    } else {
+      rowSums(2 * abs(now$z[, own, drop = FALSE]) / (t * now$slack))
+    }
   )
 }

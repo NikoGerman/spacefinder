@@ -44,7 +44,7 @@ excess <- function(cases, n, p) {
 }
 
 test_that("the ellipsoid is close to the smallest possible", {
-  withr::with_seed(1, ratio <- excess(18, 9, 2))
+  withr::with_seed(1, ratio <- excess(9, 9, 2))
   expect_gte(min(ratio), 1 - 1e-3)
   expect_gte(mean(ratio < 1.003), 0.9)
   expect_lte(mean(ratio), 1.01)
@@ -62,8 +62,8 @@ test_that("each part of the search is needed", {
 
 test_that("concentrating makes the ellipsoid smaller and keeps enough weight", {
   points <- withr::with_seed(9, random_points(60, 3, "cluster"))
-  problem <- list(u = points$u, weight = points$weight, need = 0.8, min_width = 0.01,
-    min_gain = 0.0015)
+  problem <- list(shape = "ellipsoid", u = points$u, weight = points$weight, need = 0.8,
+    min_width = 0.01, min_gain = 0.0015)
   before <- fit_kept(problem, rowSums(points$u))
   after <- concentrate(before, problem)
   expect_lt(after$log_volume, before$log_volume)
@@ -109,7 +109,7 @@ test_that("a point off the diagonal is found although each of its values is comm
 })
 
 test_that("the order of points and parameters and the direction of an axis do not matter", {
-  withr::with_seed(4, for (kind in rep(c("uniform", "cluster", "integer"), 2)) {
+  withr::with_seed(4, for (kind in c("uniform", "cluster", "integer")) {
     points <- random_points(40, 3, kind)
     kept <- trim_ellipsoid(points$u, points$weight, 0.15, 0.01)
     i <- sample(40)

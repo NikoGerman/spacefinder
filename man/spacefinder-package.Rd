@@ -12,7 +12,8 @@ results of past tuning runs, to be searched by 'mlr3' tuners.
 Three steps lead from past tuning runs to a better search:
 \enumerate{
 \item \code{\link[=as_task_subspace]{as_task_subspace()}} describes the past runs.
-\item \link{LearnerSubspaceBox} or \link{LearnerSubspaceEllipsoid} learns the region.
+\item \link{LearnerSubspaceBox}, \link{LearnerSubspaceEllipsoid} or
+\link{LearnerSubspaceParallelotope} learns the region.
 \item \verb{$as_search_space()} hands it to a tuner; see \link{LearnerSubspace} for this and
 other ways to use a region.
 }

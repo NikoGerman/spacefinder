@@ -29,7 +29,7 @@ Tested with R 4.5.3, CVXR 1.9.3, paradox 1.0.1, bbotk 1.10.0 and mlr3tuning 1.6.
 | Task goes into `$train()`, settings into `param_set` | **Keep** | |
 | `augment()` replaced by a density setting | **Keep, extend** | An ellipsoid gets a radial density instead of an error. See feature 5. |
 | Normalise before fitting | **Keep, now mandatory** | See 2.2. |
-| Solver order CLARABEL, SCS, ECOS | **Change** | CLARABEL, then SCS, then our own containment check. ECOS is dropped. See 2.3. |
+| Solver order CLARABEL, SCS, ECOS | **Drop** | Our own solver does it without CVXR: faster, and it does not fail on degenerate data. See DEVLOG, iterations 6 and 7. |
 | Backward-compatible wrappers | **Drop** | The package was never on CRAN, so 1.0.0 is the cheapest moment to break the API. Ship a migration table instead. |
 | `legacy/` folder in the repo | **Drop** | The tag `v0.2.2-legacy` already exists. |
 | `rhub::check_for_cran()` | **Replace** | Defunct. Use `rhub::rhub_setup()` and `rhub::rhub_check()`. |
@@ -43,7 +43,7 @@ One limit applies to every tilted shape: parts can stick out of the original bou
 
 **What to fix.** With A restricted to symmetric positive definite, the result depends on how the data are rotated, and the shape is a sheared parallelogram rather than a rectangle.
 
-**The fix.** Solve the same convex problem in three rotated frames V (original axes, PCA axes, ellipsoid axes), so that `A = P V'` with P positive definite, and keep the smallest. This family contains Box, Polygon fitted on normalised data, and any box aligned with one of the three frames. With hard constraints its unclipped volume is therefore never larger than theirs, up to solver tolerance. It is **not** guaranteed to beat the best possible rotated box: against the true minimum-area rectangle on small random samples it was sometimes smaller and sometimes larger (ratio 0.85 to 1.30). With `lambda`, compare objective values, not volumes. "Rotated box" in the table is the best box in the three frames:
+**The fix.** Solve the same convex problem in three rotated frames V (original axes, PCA axes, ellipsoid axes), so that `A = P V'` with P positive definite, and keep the smallest. This family contains Box, Polygon fitted on normalised data, and any box aligned with one of the three frames. With hard constraints its unclipped volume is therefore never larger than theirs, up to solver tolerance. It is **not** guaranteed to beat the best possible rotated box: against the true minimum-area rectangle on small random samples it was sometimes smaller and sometimes larger (ratio 0.85 to 1.30). "Rotated box" in the table is the best box in the three frames:
 
 | Data | Box | Rotated box | Polygon today | Parallelotope |
 |---|---|---|---|---|
@@ -203,7 +203,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 | 4 | **Region geometry.** Internal box, parallelotope and ellipsoid: contains, margin, volume, sample, bounds, cube mapping. No CVXR. | L | Known shapes recovered; samples uniform and inside |
 | 5 | **Learner base and Box.** Settings, predict, bounds, outliers. Box discards outliers directly, without a solver. | L | Result unchanged when units are rescaled; Box recovers the known area of Adam in `benchmark_data` |
 | 6 | **Ellipsoid.** Own solver for the smallest ellipsoid with `min_width`, and direct discarding of outliers. | M | Axes 3 and 1 recovered; constant column works |
-| 7 | **Parallelotope.** Generalise the solver of iteration 6 to the infinity norm (a scratch test worked). Convex fit in each candidate frame, keep the smallest. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
+| 7 | **Parallelotope.** Generalise the solver of iteration 6 to the infinity norm (a scratch test worked). Convex fit in each candidate frame, keep the smallest, then turn its axes. | M | Never larger than Box or Polygon fitted on `u` (hard constraints, 1% tolerance); area varies by less than 5% when a true rectangle is rotated |
 | 8 | **mlr3 outputs.** `as_search_space`, `as_param_set`, `as_sampler`, `as_design`, including `by`. | L | Random search, grid search, MBO and hyperband each finish a small run |
 | 9 | **Archive import.** | S | Tune, import, learn, tune again in under 15 lines |
 | 10 | **Validation.** `resample_subspace`, `tune_subspace`. | M | Regret, coverage and volume for all three algorithms in section 6, with intervals; default for `max_outlier_frac` chosen |
@@ -224,7 +224,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 ## 8. Dependencies
 
 - **Depends:** R (>= 4.3.0)
-- **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1). CVXR (>= 1.9.3) only if iteration 7 cannot do without it
+- **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1).
 - **Compiled code:** none for now. The slow part of the ellipsoid is one function, `solve_barrier()`. If validation in iteration 10 is too slow, port it to C and keep the R version as a test reference
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
 - **Removed:** knitr (from Imports), generics, patchwork, scales
@@ -234,7 +234,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 - [ ] `devtools::check(args = "--as-cran")` clean on R release and devel
 - [ ] `devtools::check_win_devel()`, `devtools::check_mac_release()`, `rhub::rhub_check()`
 - [ ] Every example under 5 s, no more than two cores, no `\dontrun`
-- [ ] Tests in CRAN mode under about a minute in total (52 s after iteration 6), or move more to `skip_on_cran()`
+- [ ] Tests in CRAN mode under about a minute in total (about 100 s after iteration 7), or move more to `skip_on_cran()`
 - [ ] Suggested packages guarded with `requireNamespace()` in examples, tests and vignettes
 - [ ] `\value` in every exported Rd file
 - [ ] DESCRIPTION: Title in title case, method reference `Perrone et al. (2019) <doi:10.48550/arXiv.1909.12552>`, `URL` and `BugReports`
@@ -245,7 +245,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 1. **Agreed:** the API breaks without wrappers.
 2. **Agreed:** Polygon stays as the middle ground, renamed `LearnerSubspaceParallelotope` and fitted in several frames.
-3. **Open:** R >= 4.3 was forced by CVXR. If iteration 7 does without it, an older version may be possible.
+3. **Open:** R >= 4.3 was forced by CVXR, which is no longer used. An older version may be possible; decide in iteration 14.
 
 ## References
 

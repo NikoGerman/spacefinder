@@ -217,7 +217,74 @@ than the assignments do.
 | Box | 0.26 | 0.16 | 0.10 | 0.08 |
 | Ellipsoid | 0.27 | 0.16 | 0.10 | 0.09 |
 
-## Iteration 8: mlr3 outputs
+## Iteration 7: Parallelotope (1 January 2027)
+
+**Planned:** a learner for a tilted and sheared box, fitted in three frames (the
+original axes, the principal axes, the axes of the smallest ellipsoid), if
+possible with the solver of iteration 6 instead of CVXR.
+
+**What happened:** `LearnerSubspaceParallelotope` works without CVXR. The solver
+(`R/enclose_points.R`) got an argument `shape`; only the slack of a point and its
+derivatives differ between the two shapes. Results for ellipsoids are the same up
+to rounding (1e-9). Leaving out points reuses the search of the ellipsoid
+(`R/trim_parallelotope.R`): it starts from the points that the ellipsoid search
+keeps and from the best box in each frame, fits each start exactly, and improves
+each one in its best frame.
+
+**How good the solver is:** on 40 random problems with 1 to 6 parameters, in 23 of
+which the minimum width matters (single points, constant columns, few points), the
+volume was never more than 0.0001% above that of CVXR. The tests
+prove optimality a second way, with a lower bound from the dual problem whose
+multipliers do not come from the solver.
+
+**What the review found:** three frames are not enough. If a shape is about equally
+long in all directions, its main directions are a matter of chance. A tilted square
+came out up to 1.6 times too large, a tilted cube with five parameters up to 5
+times. My first test used only a long, thin rectangle, where the frames are easy to
+find. Now `turn_frame()` turns the best axes two at a time, in steps from 30 down to
+2 degrees. All these shapes are then at most 5% too large. The axes are turned only
+where the points spread more than `min_width`. Otherwise a constant parameter gets a
+diamond instead of a narrow range.
+
+The review also halved the time: a quick ellipsoid search is enough as a start if
+there are more than 30 points.
+
+**How good the search is:** compared with trying all choices of points, it found
+the smallest result in 92% of 60 random cases with 8 or 9 points (0.7% larger on
+average, 25% at worst).
+
+**What simpler schemes would lose:** the starts alone, without improving them, were
+up to 6% too large in 40 cases with 40 points. Before the axes were turned, leaving
+out the box starts made results up to 15% larger, and improving only the best start
+up to 13%.
+
+**A surprise:** one result was 4% smaller than the "smallest" from trying all
+choices, which left out as many points as allowed. The axes depend on the points
+that are kept, so keeping one more point can lead to better axes and a smaller
+shape. Another one: along a thin diagonal line the best shape is not a narrow
+rectangle but a diamond with half its area.
+
+**Example:** 300 random points in a rectangle with half-widths 0.3 and 0.05 (area
+0.06) get an area of 0.059 at every angle from 0 to 75 degrees. At 45 degrees a box
+needs 0.20 and the best fit in the original axes 0.10.
+For SGD in `benchmark_data`, whose good area is a tilted ellipse with an area of
+0.158, the learner finds 0.148 with `max_outlier_frac = 0.05` (ellipsoid 0.145, box
+0.30). It leaves out both misleading runs and six good ones.
+
+**Speed:** `svm_runs` (676 points) takes 1 to 2 seconds, about twice as long as for
+the ellipsoid. 1000 points with 5 parameters take about 5, and 5000 points with 10
+parameters about 20. Turning the axes takes most of this time.
+
+**Effect on real data:** regret on `svm_runs` as for iteration 6, mean of 2 random
+assignments to folds (full space 0.26). The three shapes do not differ clearly.
+
+| `max_outlier_frac` | 0.1 | 0.2 | 0.3 |
+|---|---|---|---|
+| Box | 0.16 | 0.09 | 0.06 |
+| Ellipsoid | 0.16 | 0.08 | 0.08 |
+| Parallelotope | 0.15 | 0.09 | 0.06 |
+
+## Iteration 8: mlr3 outputs (1 January 2027)
 
 **Planned:** `$as_search_space()`, `$as_param_set()`, `$as_sampler()` and
 `$as_design()`, including `by`, so that random search, grid search, MBO and

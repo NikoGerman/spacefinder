@@ -87,7 +87,8 @@ Learning search spaces for Bayesian optimization: Another view of
 hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 }
 \seealso{
-\link{LearnerSubspaceBox} for the simpler shape, \code{\link[=as_task_subspace]{as_task_subspace()}} to
+\link{LearnerSubspaceBox} for the simpler shape,
+\link{LearnerSubspaceParallelotope} for a tilted box, \code{\link[=as_task_subspace]{as_task_subspace()}} to
 prepare the data.
 }
 \section{Super class}{

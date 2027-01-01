@@ -14,6 +14,7 @@ directly. Use one of the learners:
 \item \link{LearnerSubspaceBox} learns one range per hyperparameter.
 \item \link{LearnerSubspaceEllipsoid} learns an ellipsoid, in which good values of one
 hyperparameter can depend on another.
+\item \link{LearnerSubspaceParallelotope} learns a tilted box, which can express the same.
 }
 }
 \section{Settings}{

@@ -393,3 +393,28 @@ test_that("points stay in the region if its centre is outside the bounds", {
     expect_true(all(region_contains(region, u, tolerance = 1e-9)))
   }
 })
+
+test_that("every learner leads from past runs to a finished search", {
+  skip_if_not_installed("bbotk")
+  space <- paradox::ps(
+    learning_rate = paradox::p_dbl(1e-5, 1, logscale = TRUE), max_depth = paradox::p_int(1, 20)
+  )
+  runs <- benchmark_data[benchmark_data$optimizer == "SGD", ]
+  task <- as_task_subspace(runs, "auc", "maximize", space, task_col = "task")
+  objective <- bbotk::ObjectiveRFun$new(
+    fun = function(xs) list(y = -(log10(xs$learning_rate) + 2.5)^2 - (xs$max_depth - 10)^2),
+    domain = paradox::ps(learning_rate = paradox::p_dbl(1e-5, 1), max_depth = paradox::p_int(1, 20)),
+    codomain = paradox::ps(y = paradox::p_dbl(tags = "maximize"))
+  )
+  for (class in list(LearnerSubspaceBox, LearnerSubspaceEllipsoid, LearnerSubspaceParallelotope)) {
+    learner <- class$new(max_outlier_frac = 0.05)$train(task)
+    instance <- bbotk::OptimInstanceBatchSingleCrit$new(
+      objective, learner$as_search_space(), bbotk::trm("evals", n_evals = 10)
+    )
+    withr::with_seed(1, quiet(bbotk::opt("random_search", batch_size = 5)$optimize(instance)))
+    expect_identical(instance$archive$n_evals, 10L)
+    tried <- data.table::rbindlist(instance$archive$data$x_domain)
+    # rounding max_depth can move a point next to a tilted region
+    expect_true(all(learner$predict(tried)$margin > -0.4))
+  }
+})

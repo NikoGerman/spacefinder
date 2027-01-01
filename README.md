@@ -64,8 +64,8 @@ instance$result_x_domain
 ```
 
 This part needs the packages mlr3tuning, mlr3learners and e1071.
-`LearnerSubspaceBox` learns a simple range for each hyperparameter
-instead. For hyperband, first configurations and more, see the help page
+`LearnerSubspaceBox` learns a simple range for each hyperparameter instead, and
+`LearnerSubspaceParallelotope` a tilted box. For hyperband, first configurations and more, see the help page
 `?LearnerSubspace`.
 
 ## Status

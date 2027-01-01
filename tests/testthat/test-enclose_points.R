@@ -17,7 +17,7 @@ lower_bound <- function(u, pull, min_width) {
 
 expect_optimal <- function(u, min_width) {
   fit <- enclose_points(u, min_width)
-  expect_lte(max(ellipsoid_norm(fit, u)), 1 + 1e-12)
+  expect_lte(max(fit_norm(fit, u)), 1 + 1e-12)
   expect_gte(min(semi_axes(fit)), min_width / 2 * (1 - 1e-12))
   expect_true(all(fit$pull >= 0))
   expect_equal(fit$log_volume, -as.double(determinant(fit$A)$modulus))
@@ -124,7 +124,7 @@ test_that("tiny ellipsoids far from 0 work with a small minimum width", {
       u <- matrix(runif(1, 0.1, 0.9) + runif(60 * p) * 10^-runif(1, 2, 4.5), 60)
     })
     fit <- enclose_points(u, 1e-4)
-    expect_lte(max(ellipsoid_norm(fit, u)), 1 + 1e-9)
+    expect_lte(max(fit_norm(fit, u)), 1 + 1e-9)
     expect_lte(max(eigen(fit$A, TRUE, only.values = TRUE)$values), 2e4 * (1 + 1e-9))
   }
 })
@@ -136,6 +136,6 @@ test_that("points missed by the first selection are added", {
   guess <- numeric(200)
   guess[far] <- 1:200
   fit <- enclose_points(u, 0.01, distance = guess)
-  expect_lte(max(ellipsoid_norm(fit, u)), 1 + 1e-12)
+  expect_lte(max(fit_norm(fit, u)), 1 + 1e-12)
   expect_equal(fit$log_volume, enclose_points(u, 0.01)$log_volume, tolerance = 1e-5)
 })

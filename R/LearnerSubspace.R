@@ -11,6 +11,7 @@
 #' * [LearnerSubspaceBox] learns one range per hyperparameter.
 #' * [LearnerSubspaceEllipsoid] learns an ellipsoid, in which good values of one
 #'   hyperparameter can depend on another.
+#' * [LearnerSubspaceParallelotope] learns a tilted box, which can express the same.
 #'
 #' @details
 #' # Settings

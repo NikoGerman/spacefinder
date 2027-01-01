@@ -11,7 +11,7 @@ R package that learns promising hyperparameter regions (Box, Parallelotope, Elli
 - [x] 4 Region geometry
 - [x] 5 Learner base and Box
 - [x] 6 Ellipsoid
-- [ ] 7 Parallelotope
+- [x] 7 Parallelotope
 - [x] 8 mlr3 outputs
 - [ ] 9 Archive import
 - [ ] 10 Validation
@@ -60,7 +60,7 @@ Rules:
 - Fit in `u`, never in raw units.
 - Box, Parallelotope: `||z||_inf <= 1`. Ellipsoid: `||z||_2 <= 1`. Never apply box logic to the ellipsoid.
 - Inverse `u = A^-1 (z - b)`, centre `-A^-1 b`.
-- Parallelotope: `A = P V'`, V orthogonal, P symmetric positive definite. Fit P on `u V` for V in original, PCA and ellipsoid axes; keep the frame with the lowest objective value (with hard constraints, the smallest unclipped volume `2^p / det(P)`). A is not symmetric, and the shape is not a rectangle in general.
+- Parallelotope: `A = P V'`, V orthogonal, P symmetric positive definite. Fit P on `u V` for V in original, PCA and ellipsoid axes, then turn the best V; keep the frame with the smallest unclipped volume `2^p / det(P)`. A is not symmetric, and the shape is not a rectangle in general.
 - Ellipsoid: A symmetric positive definite. Semi-axes are the eigenvalues of `A^-1`, with no square root.
 - Uniform sampling: sample `z` uniformly in the canonical shape, map back, reject points outside [0,1]^p.
 - Volume: share of [0,1]^p, clipped to the bounds.
@@ -77,23 +77,15 @@ Rules:
 
 ## Solvers
 
-- Ellipsoid uses our own `enclose_points()` (barrier Newton method, always feasible) and `trim_ellipsoid()`. No CVXR, no `lambda`. Plan for iteration 7: generalise it to the infinity norm, so that CVXR is not needed at all.
-- CVXR is only a reference for checking results in scratch scripts. The rules below apply there, or if iteration 7 needs it after all.
-
-- Write `||.||_inf` as linear constraints (`<= rhs` and `>= -rhs` per column).
-- Use `psolve()`, `value()`, `status()`. Not `solve()` or `$getValue()`.
-- Dimensions as a vector: `Variable(c(p, p), PSD = TRUE)`. A second positional argument is the name.
-- One matrix constraint, not one per row.
-- Always include the minimum width: `lambda_max(A) <= 2 / min_width` (on P for Parallelotope).
-- CLARABEL often fails for the infinity-norm problem with the minimum-width constraint; look for a rescaling in iteration 7 before relying on SCS.
-- Try CLARABEL, then SCS. ECOS is not installed by default.
-- Never trust the status alone. After each solve, check that every point meets its constraint within tolerance, otherwise error.
-- Keep only numeric results in the model, never CVXR objects.
-- Box never calls a solver and has no `lambda`: `trim_box()` discards outliers, then it takes min and max per column, widens to `min_width` where narrower (moved inside [0,1]) and to whole integer cells.
+- No external solver and no `lambda`. CVXR is only a reference for checking results in scratch scripts (`psolve()`, `value()`, `status()`; Clarabel often fails with the minimum width constraint, SCS is slow and slightly infeasible).
+- Hard problem: `enclose_points()`, a barrier Newton method for `shape = "ellipsoid"` or `"parallelotope"`. Always feasible, with the minimum width as `lambda_max(A) <= 2 / min_width`.
+- Parallelotope: `enclose_in_frames()` solves in up to three frames, keeps the smallest, and `turn_frame()` turns its axes as long as the volume falls. Test with squares and cubes, not only with long rectangles.
+- Outliers: `trim_box()`, `trim_ellipsoid()`, `trim_parallelotope()` choose which points to leave out. They are local searches; the limit on the weight is never exceeded.
+- Box takes min and max of the kept points, widens to `min_width` where narrower (moved inside [0,1]) and to whole integer cells.
 
 ## Code rules
 
-- Imports: R6, checkmate, data.table, paradox (CVXR only if iteration 7 cannot do without). Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
+- Imports: R6, checkmate, data.table, paradox. Add each to DESCRIPTION in the iteration that first uses it (unused Imports cause a NOTE). Ask before adding any other dependency.
 - Use `pkg::fun()` or `@importFrom`, never `@import` (except data.table) and never `:::`.
 - Suggested packages always behind `requireNamespace()`.
 - Validate public inputs with checkmate. Errors via `stop(..., call. = FALSE)` that say how to fix the problem.

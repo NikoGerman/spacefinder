@@ -6,7 +6,7 @@ Start of a rewrite towards 1.0.0.
 
 * The previous implementation (learners, task class, methods, plots and
   vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
-  The new API is not complete yet: only boxes and ellipsoids can be learned.
+  The new API is not complete yet: validating and plotting regions is missing.
 * R 4.3.0 or later is now required.
 
 ## New features
@@ -16,6 +16,10 @@ Start of a rewrite towards 1.0.0.
   `$as_sampler()` returns a sampler for hyperband, `$as_design()` returns
   configurations to try first, and `$as_param_set()` returns plain limits. All of
   them support a `by` column.
+* `LearnerSubspaceParallelotope` learns a box that may be tilted and sheared. It
+  replaces `LearnerSubspacePolygon`, whose result depended on how the data lie
+  relative to the axes. It has the same settings and results as the other
+  learners and needs no external solver.
 * `LearnerSubspaceEllipsoid` learns an ellipsoid, in which good values of one
   hyperparameter can depend on another. It has the same settings and results as
   `LearnerSubspaceBox`, works if a hyperparameter is constant, and needs no

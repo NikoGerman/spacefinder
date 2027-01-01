@@ -54,7 +54,8 @@
 #' Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).
 #' Learning search spaces for Bayesian optimization: Another view of
 #' hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
-#' @seealso [LearnerSubspaceBox] for the simpler shape, [as_task_subspace()] to
+#' @seealso [LearnerSubspaceBox] for the simpler shape,
+#'   [LearnerSubspaceParallelotope] for a tilted box, [as_task_subspace()] to
 #'   prepare the data.
 #' @export
 #' @examples

@@ -5,7 +5,8 @@
 #' Three steps lead from past tuning runs to a better search:
 #'
 #' 1. [as_task_subspace()] describes the past runs.
-#' 2. [LearnerSubspaceBox] or [LearnerSubspaceEllipsoid] learns the region.
+#' 2. [LearnerSubspaceBox], [LearnerSubspaceEllipsoid] or
+#'    [LearnerSubspaceParallelotope] learns the region.
 #' 3. `$as_search_space()` hands it to a tuner; see [LearnerSubspace] for this and
 #'    other ways to use a region.
 #'
