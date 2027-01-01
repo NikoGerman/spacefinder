@@ -282,7 +282,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 ## 8. Dependencies
 
-- **Depends:** R (>= 4.1.0), tested on GitHub
+- **Depends:** R (>= 4.2.0), tested on GitHub
 - **Imports:** R6, checkmate, data.table, paradox (>= 1.0.1).
 - **Compiled code:** one C file, `src/enclose_points.c`, for the solver of the ellipsoid and the parallelotope. It uses nothing but R's own API, so there is no dependency. `R/enclose_points_r.R` is the same solver in R: the fallback if compiling fails, and the reference in the tests. Everything else stays in R
 - **Suggests:** bbotk, mlr3, mlr3tuning, mlr3hyperband, rpart, ggplot2, knitr, rmarkdown, testthat (>= 3.0.0), withr
@@ -305,7 +305,7 @@ Each ends with `devtools::check()` at 0 errors, 0 warnings, 0 notes and green CI
 
 1. **Agreed:** the API breaks without wrappers.
 2. **Agreed:** Polygon stays as the middle ground, renamed `LearnerSubspaceParallelotope` and fitted in several frames.
-3. **Decided in iteration 14:** R >= 4.1. The 4.3 came from CVXR, which is no longer used. Older than 4.1 makes no sense, because ggplot2 and testthat need it.
+3. **Decided in iteration 14:** R >= 4.2. The 4.3 came from CVXR, which is no longer used. Older than 4.2 makes no sense, because ggplot2 needs S7, and S7 needs 4.2.
 
 ## References
 

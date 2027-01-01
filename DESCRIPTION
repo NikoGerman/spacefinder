@@ -33,7 +33,7 @@ Config/Needs/website: DiceKriging, mlr3learners, mlr3mbo, mlr3measures, ranger, 
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 Depends:
-    R (>= 4.1.0)
+    R (>= 4.2.0)
 LazyData: true
 URL: https://nikogerman.github.io/spacefinder/,
     https://github.com/NikoGerman/spacefinder

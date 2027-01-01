@@ -4,7 +4,7 @@ This is a new submission.
 
 ## Test environments
 
-* GitHub Actions: Ubuntu (R devel, release, oldrel-1 and 4.1), macOS (release),
+* GitHub Actions: Ubuntu (R devel, release, oldrel-1 and 4.2), macOS (release),
   Windows (release), and Ubuntu with a C compiler that fails
 * win-builder (devel), macOS builder (release): to be done before submission
 
