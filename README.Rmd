@@ -91,6 +91,11 @@ sets for support vector machines with a radial kernel, XGBoost, the elastic net 
 decision trees. For random forests it was usually worse, because their best settings
 differ between data sets. `resample_subspace()` tells you which case yours is.
 
+Bayesian optimisation finds good areas by itself, so a region helps it less. There, use the
+region for the first configurations and then let the tuner search everywhere. The guide
+[When does a region help?](https://nikogerman.github.io/spacefinder/articles/when-it-helps.html)
+has the numbers.
+
 ## From mlr3 archives
 
 If you tune with 'mlr3', there is no table to build. Tune some past tasks, import

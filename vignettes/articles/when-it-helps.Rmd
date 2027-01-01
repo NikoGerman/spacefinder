@@ -112,6 +112,54 @@ knitr::kable(wide[, .(algorithm, `even, 5` = uniform_5, `even, 20` = uniform_20,
   `top_runs, 5` = top_runs_5, `top_runs, 20` = top_runs_20)], digits = 2)
 ```
 
+## And with Bayesian optimisation?
+
+Everything above is about **random search**. **Bayesian optimisation** learns from its own
+results where to try next, so it finds good areas by itself. Is a region still useful?
+
+We tested this on 78 pairs of algorithm and data set (at most 15 per algorithm). A
+**random forest** learned the results of the left-out data set from its past runs and then
+stood in for real training, so that every configuration could be tried. Each way got 30
+evaluations, 3 times. The rules were written down before the first run.
+
+```{r}
+transfer <- as.data.table(read.csv("../../data-raw/transfer_benchmark.csv.gz"))
+# data sets that the forest could not describe well are left out
+transfer <- transfer[left_out == FALSE, .(regret = mean(regret)),
+  by = .(algorithm, task, way, n_evals)]
+ways <- c(random_full = "random search, whole space", random_box = "random search, box",
+  mbo_full = "Bayesian opt., whole space", mbo_box = "Bayesian opt., only the box",
+  mbo_start_box = "Bayesian opt., started in the box")
+transfer <- transfer[way %in% names(ways)]
+transfer[, way := factor(ways[way], ways)]
+knitr::kable(dcast(transfer, way ~ n_evals, value.var = "regret", fun.aggregate = mean),
+  digits = 3, caption = "Mean regret after 5, 10, 20 and 30 evaluations")
+```
+
+In how many of the 78 pairs was a way better or worse than Bayesian optimisation in the
+whole space? We count only clear differences, of more than 0.05:
+
+```{r}
+wide <- dcast(transfer[n_evals %in% c(10, 30)], algorithm + task + n_evals ~ way,
+  value.var = "regret")
+compare <- melt(wide, measure.vars = ways[c("mbo_box", "mbo_start_box")],
+  variable.name = "way", value.name = "regret")
+compare[, gain := get(ways[["mbo_full"]]) - regret]
+knitr::kable(compare[, .(clearly_better = sum(gain > 0.05), clearly_worse = sum(gain < -0.05),
+  median_gain = median(gain)), by = .(way, n_evals)], digits = 3)
+```
+
+What this says:
+
+* **At the start a region can help a lot**, but only on some data sets, above all for
+  decision trees. For a typical one the gain is close to 0 (`median_gain`).
+* **Later, staying inside the region can hurt.** After 30 evaluations it is worse on
+  average, because the region misses the best area of some data sets.
+* **Start in the region, then search everywhere.** This keeps the early gain and rarely
+  hurts. [Tune inside a region](tuners.html#bayesian-optimisation) shows how.
+
+XGBoost is practically missing here: the forest could describe only 1 of its 15 data sets.
+
 ## A large region is a warning
 
 ```{r, fig.alt = "Scatter plot of mean gain against volume of the region, one labelled point per algorithm, 5 configurations, even draws. Elastic net, both SVMs, XGBoost and decision tree have positive gain, the decision tree by far the most and with the smallest volume. Random forest, volume 0.77, is below zero and nearest neighbours, volume 0.89, is about zero."}
@@ -172,7 +220,8 @@ some evaluations for the whole space.
 
 * The past runs were **drawn at random**. Runs from Bayesian optimisation or by hand
   crowd good areas. We have not measured how the results change then.
-* Nothing new was trained. "Searching" means picking among **runs that already exist**.
+* Nothing new was trained. "Searching" means picking among **runs that already exist**,
+  or, for Bayesian optimisation, asking a forest that was fitted to them.
 * The measure is **AUC** only, on classification data sets.
 * Part of the design of `top_runs` was **chosen on the same data** (for three of the seven
   algorithms). The same holds for the default of leaving out up to 10% of the best runs.
@@ -188,7 +237,7 @@ some evaluations for the whole space.
 1. Do you have runs from several past tasks of the **same algorithm** and search space?
    Without them there is nothing to learn from.
 2. Can you afford only **a few evaluations** (say 5 to 20)? With many, the gain shrinks
-   or turns into a loss.
+   or turns into a loss. With Bayesian optimisation, use the region only to start.
 3. Is your algorithm one where the good area is similar across data sets? In this study:
    elastic net, SVM (radial), XGBoost and decision trees. Random forests and nearest
    neighbours were not.

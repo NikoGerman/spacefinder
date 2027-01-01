@@ -604,3 +604,25 @@ migration table, runnable examples, no `\dontrun`.
 **Example:** tuning a decision tree on `sonar` with 15 random configurations gives a median
 AUC of 0.726 in the whole space and 0.753 in the learned box with `top_runs`. A hand-chosen log
 scale for `cp` gives 0.751 without past runs.
+
+## Iteration 14: release candidate 0.9.0 (1 January 2027)
+
+**Planned:** freeze the interface, test regions with Bayesian optimisation, release 0.9.0,
+find outside testers. In addition two guides: sharing a region, common questions.
+
+**What happened:**
+
+- A reviewer looked only at the interface and found what could not be changed later. For
+  example, `$as_design()` returned logarithms in a plain table, and `$predict()` accepted
+  them with a wrong answer. It now returns a paradox `Design`. The `by` value is always in
+  the column `level`, and unused arguments are an error.
+- Saved learners carry the code of their version. Training them again does not help, so
+  they now say to create a new one.
+- The rules of the benchmark were written down before the first run (ROADMAP section 6).
+  For a typical data set a region brings no clear gain over Bayesian optimisation. It
+  helps at the start, mostly for decision trees. Staying inside it can hurt later, so the
+  advice is now: start in the region, then search everywhere.
+- R 4.2 is enough and is tested on GitHub.
+
+**Example:** mean regret after 10 evaluations of Bayesian optimisation: 0.147 in the whole
+space, 0.089 only in the box, 0.070 started in the box. After 30: 0.035, 0.043 and 0.023.

@@ -66,6 +66,9 @@
 #' covers most of the search space (`$volume` above about 0.75) is a warning sign. Check
 #' your own past tasks with [resample_subspace()].
 #'
+#' These tests used random search. Bayesian optimisation finds good areas by itself, so
+#' a region helps it less, and mostly at the start. See "Tuning inside the region".
+#'
 #' If the task has a `by` column, a separate region is learned for each of its
 #' values, and the outlier limit applies to each region.
 #'
@@ -179,7 +182,9 @@
 #' mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 #' first. The tuner then starts from their results instead of its own first
 #' configurations. They count towards the limit of the terminator. Afterwards it
-#' searches all of `space`, not only the region.
+#' searches all of `space`, not only the region. In tests on 78 pairs of an algorithm
+#' and a data set, this was safer than searching only the region, which was worse on
+#' average after 30 evaluations.
 #'
 #' ```r
 #' library(mlr3mbo)

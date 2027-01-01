@@ -70,6 +70,9 @@ space, because the best settings differ between data sets. A learned region that
 covers most of the search space (\verb{$volume} above about 0.75) is a warning sign. Check
 your own past tasks with \code{\link[=resample_subspace]{resample_subspace()}}.
 
+These tests used random search. Bayesian optimisation finds good areas by itself, so
+a region helps it less, and mostly at the start. See "Tuning inside the region".
+
 If the task has a \code{by} column, a separate region is learned for each of its
 values, and the outlier limit applies to each region.
 }
@@ -183,7 +186,9 @@ Bayesian optimisation (needs the package mlr3mbo and, with its default settings,
 mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
 first. The tuner then starts from their results instead of its own first
 configurations. They count towards the limit of the terminator. Afterwards it
-searches all of \code{space}, not only the region.
+searches all of \code{space}, not only the region. In tests on 78 pairs of an algorithm
+and a data set, this was safer than searching only the region, which was worse on
+average after 30 evaluations.
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3mbo)
 tuner <- tnr("mbo")
