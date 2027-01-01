@@ -36,6 +36,7 @@ reference:
       - autoplot.ResampleSubspace
       - summary.LearnerSubspace
       - coef.LearnerSubspace
+      - predict.LearnerSubspace
   - title: Data
     desc: Example tuning runs, real and simulated.
     contents:
@@ -52,6 +53,8 @@ articles:
       - articles/past-runs
       - articles/tuners
       - articles/levels
+      - articles/share-a-region
+      - articles/questions
   - title: Background
     navbar: Background
     contents:

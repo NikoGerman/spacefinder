@@ -1,0 +1,470 @@
+---
+title: "Save, share and report a region"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+You have learned a region. Now you want to use it next week, give it to a colleague, use
+it in another program, or write about it. This page shows how.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+
+space <- ps(cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+box <- LearnerSubspaceBox$new()$train(past)
+ellipsoid <- LearnerSubspaceEllipsoid$new()$train(past)
+```
+
+A **box** has one range per hyperparameter. An **ellipsoid** is a tilted oval. Both are
+learned here from `svm_runs`, real tuning runs of a support vector machine.
+
+## Save and load
+
+`saveRDS()` writes one R object to a file. `readRDS()` reads it back. You can save two
+different things:
+
+* The **learner**. Everything works as before: `$predict()`, plots, `summary()`.
+* Only the **search space** from `$as_search_space()`. It is what a tuner needs, and
+  nothing else.
+
+```{r}
+folder <- tempfile()
+dir.create(folder)
+saveRDS(ellipsoid, file.path(folder, "learner.rds"))
+saveRDS(ellipsoid$as_search_space(), file.path(folder, "space.rds"))
+saveRDS(box$as_search_space(), file.path(folder, "box_space.rds"))
+sizes <- file.size(file.path(folder, c("learner.rds", "space.rds", "box_space.rds")))
+data.frame(file = c("learner.rds", "space.rds", "box_space.rds"),
+  kilobytes = round(sizes / 1000, 1))
+```
+
+The sizes depend on your data. The learner grows with the number of past runs.
+
+Here a new R process (a second, empty R) reads both files. It does not call
+`library(spacefinder)`.
+
+```{r}
+script <- file.path(folder, "load.R")
+writeLines(c(
+  'args <- commandArgs(TRUE)',
+  'space <- readRDS(file.path(args, "space.rds"))',
+  'point <- paradox::generate_design_random(space, 1)$transpose()[[1]]',
+  'cat("search space gives:", names(point), "\\n")',
+  'cat("spacefinder loaded:", "spacefinder" %in% loadedNamespaces(), "\\n")',
+  'learner <- readRDS(file.path(args, "learner.rds"))',
+  'print(learner$predict(data.frame(cost = 1, gamma = 0.01)))',
+  'cat("spacefinder loaded:", "spacefinder" %in% loadedNamespaces(), "\\n")'
+), script)
+libraries <- paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep)))
+writeLines(system2(file.path(R.home("bin"), "Rscript"), shQuote(c(script, folder)),
+  stdout = TRUE, env = libraries))
+```
+
+### Is spacefinder needed to load a file?
+
+The output above shows it: the search space did not load spacefinder. The learner did.
+We also tried it with an R library **without** spacefinder (R 4.5.3; this is not run on
+this page, because the page needs the package):
+
+| Saved object | Without spacefinder |
+|---|---|
+| search space of a box | works. It needs only paradox. |
+| search space of an ellipsoid | works. It needs only paradox. |
+| learner | `readRDS()` succeeds, but the first use fails: for example `could not find function "check_version"` |
+| sampler from `$as_sampler()` | `readRDS()` succeeds, but `$sample()` fails |
+
+So a learner that loads without an error can still be unusable. Install spacefinder
+first.
+
+## What is in the file?
+
+Read this before you send a file to somebody, if your data are confidential.
+
+**A trained learner holds parts of your data.** To see this, we give the tasks names
+that must stay secret, and add a column that spacefinder does not use:
+
+```{r}
+private_runs <- copy(svm_runs)
+private_runs[, task := paste0("client_", task)]
+private_runs[, note := "internal project X"]
+private_past <- as_task_subspace(private_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+secret <- LearnerSubspaceBox$new(density = "top_runs")$train(private_past)
+
+# is a piece of text anywhere in the object that saveRDS() would write?
+holds <- function(object, text) {
+  length(grepRaw(text, serialize(object, NULL), fixed = TRUE)) > 0
+}
+c(task_names = holds(secret, "client_"), unused_column = holds(secret, "internal project X"))
+```
+
+Both are there. The field `$outliers` lists the good runs that the region leaves out,
+with **all columns of your table**:
+
+```{r}
+nrow(secret$outliers)
+head(secret$outliers[, .(task, cost, auc, note)], 3)
+```
+
+The learner also keeps the position of **every** top run (the best 10% of each task),
+not only of those left out. The next lines read an internal part of the object. Do not
+rely on it in your own code; it can change. It only shows that the values can be
+recovered:
+
+```{r}
+model <- secret$.__enclos_env__$private$.model
+position <- model$top[[1]]$u
+# from a position between 0 and 1 back to the value of cost
+cost <- 2^(position[, "cost"] * 20 - 10)
+data.frame(top_runs_in_file = nrow(position),
+  same_values = isTRUE(all.equal(unname(cost), private_past$top(0.1)$cost)))
+```
+
+With `density = "top_runs"`, the file also holds the positions of the top runs inside
+the region again, with a weight for each. The weight depends on how good the run was
+within its task.
+
+**A factor column keeps only the names that are used.** A factor is R's type for
+categories, and it can remember names that no row uses. `$outliers` drops them. So the
+name of a task without an outlier is not in the file. Here no run is left out
+(`max_outlier_frac = 0`), and no task name is:
+
+```{r}
+factor_runs <- copy(private_runs)[, task := factor(task)]
+factor_past <- as_task_subspace(factor_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+all_inside <- LearnerSubspaceBox$new(max_outlier_frac = 0)$train(factor_past)
+data.frame(outlier_rows = nrow(all_inside$outliers),
+  names_kept = nlevels(all_inside$outliers$task), names_in_file = holds(all_inside, "client_"))
+```
+
+**A search space holds only the region.**
+
+```{r}
+shared <- secret$as_search_space()
+c(task_names = holds(shared, "client_"), unused_column = holds(shared, "internal project X"))
+```
+
+For a box it is a plain `ParamSet`: names, limits and log scales of the
+hyperparameters. For other shapes, the function that translates `z1`, `z2`, ... carries
+its own numbers:
+
+```{r}
+inside <- environment(ellipsoid$as_search_space()$extra_trafo)
+names(inside$data)
+```
+
+These are the names and limits of your search space, and the numbers that describe the
+shape (`A`, `inverse`, `centre`, `inner`). There are no runs, results or task names. If
+you trained with `by`, the names of its values are included too (`levels`).
+
+Rules that follow:
+
+* Treat a saved learner like the data themselves.
+* To share a region, share the search space, or only the numbers (see below).
+* The limits of a region were learned from your data. Think about whether they are
+  secret, too.
+
+## Versions
+
+A saved object is a snapshot.
+
+* `saveRDS()` of a learner is meant for use with the same version. A saved learner
+  carries the code of its methods and its internal layout from the version that made it,
+  and calls helper functions from the version that is installed when you load it. These
+  two may not fit. If the versions differ, the learner warns when you first use it.
+* A saved search space carries its own translation function, which uses only base R. It
+  still depends on paradox.
+
+We do not promise that a learner from one version works in another. So keep, next to the
+file:
+
+* the script and the data (or the saved task, `saveRDS(past, ...)`),
+* the version of spacefinder and the settings.
+
+```{r}
+packageVersion("spacefinder")
+str(ellipsoid$param_set$values)
+```
+
+If an old file fails, train again with your script and data. Do not try to repair the
+file. A new version can also give a slightly different region from the same data; see
+`NEWS` for changes.
+
+## Use the region in another program
+
+Another tool, for example Optuna in Python, cannot read an `.rds` file. Give it numbers.
+
+### A box
+
+A box is just limits:
+
+```{r}
+box$bounds
+write.csv(box$bounds, file.path(folder, "bounds.csv"), row.names = FALSE)
+writeLines(readLines(file.path(folder, "bounds.csv")))
+```
+
+The values are on the **original scale** (not logged). In the other tool, use them as
+lower and upper limits, and keep the log scale. In Optuna this would be
+`trial.suggest_float("cost", lower, upper, log=True)`, and `suggest_int()` for integers.
+We have not run this with Optuna.
+
+### A tilted shape
+
+An ellipsoid or a parallelotope (a tilted box) is not a set of limits. It is given by a
+matrix `A` and a vector `b`:
+
+```{r}
+numbers <- coef(ellipsoid)
+numbers$shape
+numbers$A[[1]]
+numbers$b[[1]]
+```
+
+To check whether a configuration is inside:
+
+1. It must be within the limits of your search space.
+2. Turn each value into its position `u` between those limits, from 0 to 1. On a log
+   scale, take the logarithm of the value and of both limits first. Any base gives the
+   same `u`.
+3. Compute `z = A u + b`.
+4. Ellipsoid: inside if the length of `z`, `sqrt(sum(z^2))`, is at most 1.
+   Box and parallelotope: inside if the largest absolute value, `max(abs(z))`, is at
+   most 1.
+
+**Integers** need one change in step 2. Each integer `k` owns a small cell of the range:
+
+* linear scale: `u = (k - lower + 0.5) / (upper - lower + 1)`
+* log scale: `u` is the position of `log(k + 0.5)` between `log(max(lower, 0.5))` and
+  `log(upper + 1)`
+
+`$predict()` also accepts points that miss the boundary by at most 0.00001. Here are the
+steps in R:
+
+```{r}
+position <- function(x, lower, upper, logscale, integer) {
+  if (integer) {
+    if (logscale) {
+      x <- x + 0.5
+      lower <- max(lower, 0.5)
+      upper <- upper + 1
+    } else {
+      lower <- lower - 0.5
+      upper <- upper + 0.5
+    }
+  }
+  if (logscale) (log(x) - log(lower)) / (log(upper) - log(lower))
+  else (x - lower) / (upper - lower)
+}
+
+# data: one column per hyperparameter, original scale
+# limits: one row per hyperparameter, in the order of the columns of A
+is_inside <- function(data, A, b, shape, limits) {
+  u <- sapply(seq_len(nrow(limits)), function(j) {
+    position(data[[limits$parameter[j]]], limits$lower[j], limits$upper[j],
+      limits$logscale[j], limits$integer[j])
+  })
+  u <- matrix(u, ncol = nrow(limits))
+  z <- sweep(u %*% t(A), 2, b, "+")
+  size <- if (shape == "ellipsoid") sqrt(rowSums(z^2)) else apply(abs(z), 1, max)
+  within <- Reduce(`&`, Map(function(name, lower, upper) {
+    data[[name]] >= lower & data[[name]] <= upper
+  }, limits$parameter, limits$lower, limits$upper))
+  within & size <= 1 + 1e-5
+}
+
+# the limits of the SEARCH SPACE, not of the region
+limits <- data.frame(parameter = c("cost", "gamma"), lower = 2^-10, upper = 2^10,
+  logscale = TRUE, integer = FALSE)
+```
+
+Does it agree with `$predict()`? We try 10000 random configurations:
+
+```{r}
+new <- data.frame(cost = 2^runif(10000, -10, 10), gamma = 2^runif(10000, -10, 10))
+by_hand <- is_inside(new, numbers$A[[1]], numbers$b[[1]], numbers$shape, limits)
+by_package <- ellipsoid$predict(new)$inside
+c(inside = sum(by_package), different = sum(by_hand != by_package))
+```
+
+The same check for integers, on both scales, and for a parallelotope. The data here are
+`benchmark_data`, which is **simulated**. It only serves to test the rule.
+
+```{r}
+check_integer <- function(logscale) {
+  mixed <- ps(learning_rate = p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth = p_int(1, 20, logscale = logscale))
+  task <- as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
+    param_set = mixed, task_col = "task")
+  learner <- LearnerSubspaceParallelotope$new()$train(task)
+  n <- coef(learner)
+  new <- data.frame(learning_rate = 10^runif(10000, -5, 0),
+    max_depth = sample(20, 10000, replace = TRUE))
+  rule <- data.frame(parameter = c("learning_rate", "max_depth"), lower = c(1e-5, 1),
+    upper = c(1, 20), logscale = c(TRUE, logscale), integer = c(FALSE, TRUE))
+  sum(is_inside(new, n$A[[1]], n$b[[1]], n$shape, rule) != learner$predict(new)$inside)
+}
+c(different_linear = check_integer(FALSE), different_log = check_integer(TRUE))
+```
+
+With `by`, `coef()` has one row per value. Use the row that belongs to the
+configuration.
+
+### Write the numbers to a file
+
+CSV with `write.csv()`, one row per line of `A`, with `b` in the last column:
+
+```{r}
+table_Ab <- data.frame(numbers$A[[1]], b = numbers$b[[1]])
+write.csv(table_Ab, file.path(folder, "region.csv"), row.names = FALSE)
+writeLines(readLines(file.path(folder, "region.csv")))
+```
+
+JSON needs no extra package if you write the text yourself. `%.17g` keeps all digits:
+
+```{r}
+array_of <- function(x) paste0("[", paste(sprintf("%.17g", x), collapse = ", "), "]")
+rows <- apply(numbers$A[[1]], 1, array_of)
+json <- sprintf(paste0('{"shape": "%s", "parameters": ["cost", "gamma"], ',
+  '"lower": %s, "upper": %s, "A": [%s], "b": %s}'),
+  numbers$shape, array_of(limits$lower), array_of(limits$upper),
+  paste(rows, collapse = ", "), array_of(numbers$b[[1]]))
+writeLines(json, file.path(folder, "region.json"))
+cat(strwrap(json, 80), sep = "\n")
+```
+
+In Python, the check for these two log-scale hyperparameters looks like this. **This
+code is not run on this page**, because the page runs only R. It needs only the Python
+standard library. We ran it once outside the page, for an ellipsoid and a parallelotope: on
+10000 random configurations it gave the same answers as `$predict()`.
+
+```python
+import json
+import math
+
+with open("region.json") as f:
+    region = json.load(f)
+
+def is_inside(values):  # values in the order of region["parameters"]
+    lower, upper = region["lower"], region["upper"]
+    if any(x < lo or x > hi for x, lo, hi in zip(values, lower, upper)):
+        return False
+    u = [math.log(x / lo) / math.log(hi / lo)
+         for x, lo, hi in zip(values, lower, upper)]
+    z = [sum(a * v for a, v in zip(row, u)) + b
+         for row, b in zip(region["A"], region["b"])]
+    if region["shape"] == "ellipsoid":
+        size = math.sqrt(sum(v * v for v in z))
+    else:
+        size = max(abs(v) for v in z)
+    return size <= 1 + 1e-5
+```
+
+A tuner that only knows limits can draw from the limits of the region (`$bounds`) and
+throw away points that are not inside. For our ellipsoid, this share of the draws is
+kept:
+
+```{r}
+b <- ellipsoid$bounds
+draw <- function(i) exp(runif(10000, log(b$lower[i]), log(b$upper[i])))
+kept <- mean(ellipsoid$predict(data.frame(cost = draw(1), gamma = draw(2)))$inside)
+kept
+```
+
+## Report a region in a paper or thesis
+
+A reader should be able to repeat what you did. State:
+
+* the data: where the past runs come from, how many runs and tasks,
+* the search space, with log scales,
+* the shape and the settings (`top_frac`, `max_outlier_frac`, `density`),
+* the size of the region (`volume`, the share of the search space) and its limits,
+* the result of the check on left-out tasks, with its interval,
+* the version of spacefinder.
+
+Check the box with `resample_subspace()`. It leaves out one task, learns from the
+others, and looks at the task left out. It does this for every task.
+
+```{r}
+check <- resample_subspace(past, LearnerSubspaceBox$new(), n_evals = 5)
+result <- summary(check)
+result[, .(n_tasks, n_compared, median_regret, median_regret_full, median_gain,
+  gain_lower, gain_upper)]
+```
+
+**Regret** says how far 5 random configurations stay behind the best known result of a
+task: 0 is the best known result, 1 is the median configuration. The **gain** is the
+regret in the whole search space minus the regret in the region. The 95% **interval**
+is a range for the median gain; it is wide if you have few tasks.
+
+```{r, include = FALSE}
+f <- function(x, d = 2) formatC(x, format = "f", digits = d)
+settings <- box$param_set$values
+g <- function(x) format(signif(x, 3), scientific = FALSE, drop0trailing = TRUE)
+```
+
+A paragraph like the next one can be written with inline R, so that the numbers cannot
+differ from your results:
+
+> We learned a box from `r format(past$n_configs, big.mark = ",")` tuning runs of a
+> support vector machine on `r length(past$task_names)` OpenML data sets
+> (spacefinder `r as.character(packageVersion("spacefinder"))`, `top_frac` =
+> `r settings$top_frac`, `max_outlier_frac` = `r settings$max_outlier_frac`). The search
+> space was cost and gamma from 2^-10^ to 2^10^, on log scales. The box covers
+> `r f(100 * box$volume, 0)`% of it: cost from `r g(box$bounds$lower[1])` to
+> `r g(box$bounds$upper[1])` and gamma from `r g(box$bounds$lower[2])` to
+> `r g(box$bounds$upper[2])`. We left out one data set at a time. With 5 random
+> configurations, the median regret was `r f(result$median_regret)` in the box and
+> `r f(result$median_regret_full)` in the whole search space (median gain
+> `r f(result$median_gain)`, 95% interval `r f(result$gain_lower)` to
+> `r f(result$gain_upper)`, `r result$n_compared` data sets).
+
+Only `r result$n_compared` of `r result$n_tasks` data sets are compared: on the others,
+at least half of the runs reach the best result, so tuning hardly matters there. If
+you picked shape or settings with `tune_subspace()`, say so, and say how many
+combinations you tried. The gain of the winner is then too optimistic.
+
+### A figure
+
+`autoplot()` from ggplot2 returns the plot as an object, which you can save. (`plot()`
+draws the same picture at once.)
+
+```{r figure, eval = requireNamespace("ggplot2", quietly = TRUE), fig.alt = "A box in the plane of cost and gamma on log scales, with the good past runs inside and those left out."}
+figure <- ggplot2::autoplot(box)
+figure
+ggplot2::ggsave(file.path(folder, "region.pdf"), figure, width = 6, height = 4.5)
+```
+
+### Cite
+
+Cite spacefinder and the method it follows:
+
+```{r, warning = FALSE}
+citation("spacefinder")
+```
+
+If the year is missing (`????`), as here for a development version, add it yourself.
+
+> Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019). Learning
+> search spaces for Bayesian optimization: Another view of hyperparameter transfer
+> learning. <https://doi.org/10.48550/arXiv.1909.12552>
+
+spacefinder does not copy the method of that paper exactly. For example, it chooses the
+outliers in a different way, and it also has the parallelotope. So describe what you did
+with the settings above. If you use `svm_runs`, cite the source named in `?svm_runs`.
+
+## Next
+
+* [Common questions and mistakes](questions.html)
+* [Tune inside a region](tuners.html)

@@ -1,0 +1,301 @@
+---
+title: "Common questions and mistakes"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+Short answers, with links to longer pages. The examples use `svm_runs`, real tuning runs
+of a support vector machine. A **run** is one configuration (one value per
+hyperparameter) with its result. A **task** is one past problem, usually one data set.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+
+space <- ps(cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+box <- LearnerSubspaceBox$new()$train(past)
+volume <- function(...) unname(LearnerSubspaceBox$new(...)$train(past)$volume)
+```
+
+`volume` is the share of the search space that a region covers, from 0 to 1.
+
+## Data and training
+
+### Do I need `task_col`?
+
+Yes, if your runs come from more than one data set. Without it, all runs are ranked
+together, and easy data sets supply most of the "good" runs. Without it you also cannot
+use `resample_subspace()`. See [Use your own past runs](past-runs.html).
+
+### How many runs and tasks do I need?
+
+There is no fixed number. `resample_subspace()` needs at least 2 tasks, and gives an
+interval for the gain only from 6 tasks on. `summary()` of a learner warns if there are
+fewer than 5 top runs per hyperparameter. Measure it on your data, as shown in
+[Use your own past runs](past-runs.html#how-many-runs-and-tasks-are-enough).
+
+### Can I use categorical or logical hyperparameters?
+
+Not inside a region. Only `p_dbl()` and `p_int()` can be learned:
+
+```{r, error = TRUE}
+as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
+  param_set = ps(optimizer = p_fct(c("Adam", "SGD", "RMSprop")), max_depth = p_int(1, 20)),
+  task_col = "task")
+```
+
+But **one** categorical or logical column can split the data, with `by`. Each value gets
+its own region. See [One region per optimizer or kernel](levels.html). Hyperparameters
+that exist only for some values (such as `degree` of a polynomial kernel) cannot be in
+one search space with the others; learn them separately.
+
+### Which shape should I take?
+
+Start with the box: it is the easiest to read. In tests on real data the shape hardly
+mattered. See [Choose a region](../choose-a-region.html).
+
+### Can I learn from runs of Bayesian optimisation?
+
+**Bayesian optimisation** is a tuner that tries many configurations near good ones. You
+can learn from such runs. But be careful with the check: `resample_subspace()` assumes
+runs spread over the search space at random. With crowded runs it can be wrong. See
+[Use your own past runs](past-runs.html#runs-from-bayesian-optimisation).
+
+### How long does training take?
+
+Less than a second for data of this size, in the run below. These are times of this run, on the computer that
+built the page:
+
+```{r}
+seconds <- sapply(c(box = "Box", ellipsoid = "Ellipsoid", parallelotope = "Parallelotope"),
+  function(shape) {
+    learner <- get(paste0("LearnerSubspace", shape))$new()
+    system.time(learner$train(past))[["elapsed"]]
+  })
+data.frame(seconds = round(seconds, 2), top_runs = nrow(past$top(0.1)))
+```
+
+More top runs and more hyperparameters take longer. The tilted shapes take longer than
+the box. `resample_subspace()` trains once for every task that is left out, so use
+`folds` if you have many tasks.
+
+### The installation says the C code could not be compiled
+
+The package still works. Ellipsoids and parallelotopes are then learned by the same
+solver written in R, which is slower. Boxes are not affected. The message when you load
+the package is:
+
+> The C code of spacefinder was not compiled during the installation.
+
+For the fast solver, install a C compiler and then spacefinder again. On macOS:
+`xcode-select --install`. On Debian or Ubuntu: `apt install r-base-dev`. On Windows:
+Rtools. On Windows without Rtools, or on Linux without the program `make`, R can stop
+before spacefinder gets a say; then install with the options
+`--no-configure --no-libs`. These cases are not run on this page.
+
+You can choose the solver. `solver = "C"` stops with an error if the C code is missing:
+
+```{r}
+r_solver <- LearnerSubspaceEllipsoid$new()
+r_solver$param_set$values$solver <- "R"
+c_or_auto <- LearnerSubspaceEllipsoid$new()$train(past)
+r_solver$train(past)
+c(auto = unname(c_or_auto$volume), R = unname(r_solver$volume))
+```
+
+The two solvers can differ a little when the region leaves out runs.
+
+### I changed a setting and nothing happened
+
+Train again. A second name for a learner is not a copy, either:
+
+```{r}
+first <- LearnerSubspaceBox$new()
+second <- first
+second$param_set$values$top_frac <- 0.5
+first$param_set$values$top_frac
+```
+
+Use `first$clone(deep = TRUE)` for an independent copy.
+
+## The size of the region
+
+### The region covers almost everything. Why?
+
+Common reasons:
+
+* No run may be left out (`max_outlier_frac = 0`), so a few odd runs stretch it.
+* `top_frac` is large, so nearly every run counts as good.
+* The good values differ between your tasks. Then no setting helps.
+* A hyperparameter that you tune on a log scale lacks `logscale = TRUE`.
+
+```{r}
+c(default = volume(), no_outliers = volume(max_outlier_frac = 0),
+  all_runs_good = volume(top_frac = 1))
+```
+
+A volume above about 0.75 saves little. Check with `resample_subspace()`, and see
+[When does a region help?](when-it-helps.html).
+
+### The region is tiny. Why?
+
+* `top_frac` is very small, so only one run per task counts.
+* `max_outlier_frac` is large.
+* Almost all good runs share one value. Then the region has the smallest width,
+  `min_width` (0.01 of the range by default).
+
+```{r}
+c(default = volume(), best_run_only = volume(top_frac = 1e-6),
+  and_many_left_out = volume(top_frac = 1e-6, max_outlier_frac = 0.5))
+```
+
+A tiny region can miss the good area of a new task. Check it before you trust it.
+
+### The result changed after an update
+
+Since version 0.2.2 the package was rewritten; see [Move from 0.2.2](migration.html).
+Within the new code, one change matters for data with many equal results. A task may
+have many runs with exactly the result at the cut-off of the best 10%. These **ties**
+are now kept or left out together, whichever comes closer to `top_frac`. Before, all of
+them were kept. So `top_frac` is the share you get only roughly:
+
+```{r}
+# ten runs, best first; the results 2 to 6 are equal
+ties <- data.frame(cost = 1:10, y = c(9, 8, 8, 8, 8, 8, 4, 3, 2, 1))
+tied <- as_task_subspace(ties, target = "y", direction = "maximize",
+  param_set = ps(cost = p_dbl(1, 10)))
+c(wanted_2 = nrow(tied$top(0.2)), wanted_5 = nrow(tied$top(0.5)))
+```
+
+Asking for 2 runs gives 1 here, and asking for 5 gives 6.
+
+A learner saved with another version warns when you use it. Train it again if something
+fails. See
+[Save, share and report a region](share-a-region.html#versions).
+
+### The region excludes the best value that I know
+
+This can happen. The region is where good values lie on **most** past tasks, and it may
+leave out some of the good runs. Check your configuration:
+
+```{r}
+box$predict(data.frame(cost = 1000, gamma = 100))
+```
+
+`margin` is 0 on the boundary and negative outside. You do not have to give up your
+value: evaluate it together with draws from the region, in your whole search space. For
+log scales, paradox expects logarithms:
+
+```{r}
+design <- rbind(box$as_design(9)$data, data.table(cost = log(1000), gamma = log(100)))
+design
+```
+
+Then use `tnr("design_points", design = design)` with your own `space`, as in
+[Tune inside a region](tuners.html).
+
+### Can I widen or change a region by hand?
+
+For a box, make your own `ParamSet` from its limits (paradox prints log-scale limits as
+logarithms):
+
+```{r}
+b <- box$bounds
+wider <- ps(
+  cost = p_dbl(b$lower[1] / 2, min(2 * b$upper[1], 2^10), logscale = TRUE),
+  gamma = p_dbl(b$lower[2] / 2, min(2 * b$upper[2], 2^10), logscale = TRUE))
+wider
+```
+
+**Watch out:** such a `ParamSet` does not know that it was learned. If you tune in it and
+later call `as_task_subspace()` on the results, it is taken for your whole search space,
+and the next region can never be wider. Always pass `param_set = space` (your original
+space). For a space from `$as_search_space()` the package asks for it by itself.
+
+A tilted shape cannot be edited. Change the settings and train again, for example with
+a larger `top_frac` or a smaller `max_outlier_frac`. A larger `min_width` widens a
+region that is very narrow.
+
+## Tuning
+
+### Why are my hyperparameters called `z1` and `z2`?
+
+A tilted shape cannot be written as limits. So the tuner searches a square from -1 to 1,
+and each point is translated into `cost` and `gamma` inside the region. The same happens
+for a box with `by`.
+
+```{r}
+ellipsoid <- LearnerSubspaceEllipsoid$new()$train(past)
+z_space <- ellipsoid$as_search_space()
+z_space
+rbindlist(generate_design_random(z_space, 3)$transpose())
+```
+
+`z1` does not belong to `cost` alone.
+
+### How do I see the real values after tuning?
+
+mlr3 keeps them. Use `instance$result_x_domain` for the best result, and
+`as.data.table(instance$archive, unnest = "x_domain")` for all, in columns named
+`x_domain_cost` and so on:
+
+```{r, message = FALSE}
+library(bbotk)
+lgr::get_logger("mlr3")$set_threshold("warn")  # hides the log
+objective <- ObjectiveRFun$new(
+  function(xs) list(y = -abs(log(xs$cost)) - abs(log(xs$gamma))),  # made up
+  domain = ps(cost = p_dbl(0, 2^10), gamma = p_dbl(0, 2^10)),
+  codomain = ps(y = p_dbl(tags = "maximize")))
+instance <- oi(objective, search_space = z_space, terminator = trm("evals", n_evals = 5))
+invisible(opt("random_search")$optimize(instance))
+instance$result_x_domain
+head(as.data.table(instance$archive, unnest = "x_domain")[,
+  .(z1, z2, x_domain_cost, x_domain_gamma)], 3)
+```
+
+### Why does `$as_design()` show logarithms?
+
+`$as_design(n)` returns a paradox `Design`. For `logscale = TRUE`, paradox stores the
+logarithm, so `$data` holds logarithms. That is what the tuner `design_points` and
+`instance$eval_batch()` expect, so pass them `$data`. To read the values, or to use
+`$predict()`, take them from `$transpose()`:
+
+```{r}
+design <- box$as_design(2)
+design$data
+rbindlist(design$transpose())
+```
+
+The logarithm is the natural one, also if your limits are powers of 2.
+
+### Does it work without mlr3?
+
+Yes. spacefinder needs paradox, not mlr3. Give your runs as a table. Then take the
+values from `$bounds`, check points with `$predict()`, or draw configurations and run
+your own loop:
+
+```{r}
+set.seed(3)
+configs <- rbindlist(box$as_sampler()$sample(3)$transpose())
+configs
+for (i in seq_len(nrow(configs))) {
+  # here: train your model with configs$cost[i] and configs$gamma[i]
+}
+```
+
+For other languages, see
+[Save, share and report a region](share-a-region.html#use-the-region-in-another-program).
+
+## Next
+
+* [Save, share and report a region](share-a-region.html)
+* [Get started](../get-started.html)
