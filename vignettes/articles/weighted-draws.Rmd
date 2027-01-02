@@ -180,7 +180,9 @@ tries <- as.data.table(instance$archive, unnest = "x_domain")
 tries[, .(cp = x_domain_cp, maxdepth, minbucket, minsplit, auc = classif.auc)]
 ```
 
-`task_similarity()` takes the mlr3 instance as it is:
+`task_similarity()` takes the mlr3 instance as it is. If the past runs have a `by` column
+and you tune for one of its values only, say which one with `level`, for example
+`task_similarity(past, instance, level = "SGD")`:
 
 ```{r}
 similar <- task_similarity(past, instance)
@@ -193,11 +195,12 @@ How to read the table:
 
 * `agreement` is the share of pairs of tries that the past task puts in the right order.
   1 is the same order, 0.5 is no better than chance, 0 is the opposite order.
-* `weight` compares with the best past task. The best one has weight 1.
+* `weight` compares with the best past task. The best one has weight 1. The more pairs can
+  be compared, the more the weights differ.
 
 Even the best past task only reaches an agreement of `r round(max(similar$agreement), 2)`.
 Five tries say little: they give only 10 pairs, and pairs of trees with exactly the same
-AUC are not counted.
+AUC are not counted. That is why the message above appears. It is a hint, not an error.
 
 **The weights are relative.** One task always has weight 1, even if no past task is
 similar. So look at `agreement` too. If the best value is near 0.5, no past task predicts
@@ -224,8 +227,9 @@ knitr::kable(rbindlist(rounds), digits = 3)
 
 `tries_before` is the number of tries that the weights of this round came from.
 The best agreement stays low in all three rounds, so no past task predicts `sonar` well.
-`tasks_count_like` falls: with more tries, fewer past tasks carry the weight. The learner
-prints this number too:
+`tasks_count_like` falls in this table: with more tries, the weights usually differ more, so
+fewer past tasks carry them. It does not fall every time, because the agreements change,
+too. The learner prints this number as well. Here it is after all 20 tries:
 
 ```{r}
 learner$train(past, weights = task_similarity(past, instance))
@@ -304,7 +308,8 @@ draws do not: they are about level at 10 and better at the other numbers. These 
 Here each way made 20 weighted draws, and the weights were updated after every 5. The
 formula was chosen on 78 pairs. The table shows only the **other 62 pairs**, which were
 looked at once, after the choice. `equal` means all tasks count the same, `first_exp` is
-what `task_similarity()` does.
+what `task_similarity()` does. One detail differs: the study gave tries with equal results
+full weight, the package does not.
 
 ```{r}
 sim <- as.data.table(read.csv("../../data-raw/similarity_study.csv.gz"))

@@ -250,8 +250,10 @@ head(similar[order(-weight, task)], 4)
 
 For each past task, the package predicts the result of every try from the runs of that task
 nearby (a weighted mean of their ranks). `agreement` is the share of pairs of tries that
-this prediction puts in the right order. With `n` tries, the weight of a task is
-`exp(n * (agreement - max(agreement)))`, so the best task has weight 1.
+this prediction puts in the right order. Pairs with equal results cannot be used. With `n`
+tries, the weight of a task is `exp(n * (agreement - max(agreement)))`, so the best task has
+weight 1. If only `k` of the pairs can be used, `n` is smaller: `(1 + sqrt(1 + 8 * k)) / 2`,
+the number of tries that have `k` pairs.
 `$train(task, weights = similar)` then lets each task count with its weight, in all steps
 above. See [Weighted draws and similar tasks](weighted-draws.html).
 

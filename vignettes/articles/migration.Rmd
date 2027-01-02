@@ -76,7 +76,7 @@ In the tables, `learner` is a learner, and `task` is a `TaskSubspace`.
 | `augment(learner, regularize = )` (box and polygon) | setting `density = "top_runs"`, then `learner$as_sampler()` or `learner$as_design(n)`. Works for all shapes. There are no Beta parameters. To draw from the whole search space instead of a region, use `LearnerSubspaceDensity`. |
 | `autoplot(learner, select = )` | `autoplot(learner, parameters = )`, or `plot()` |
 | `autoplot(force = , wrap = , size_top = , size_all = )` | removed. Change the returned ggplot object. New arguments are `task` and `level`. |
-| `summary(learner)` (printed tables) | `summary(learner)` returns an object with `size`, `bounds` and `relations` |
+| `summary(learner)` (printed tables) | `summary(learner)` returns an object with `size`, `bounds` and `relations`, and for `LearnerSubspaceDensity` also `draws` |
 | `benchmark_data` (7500 rows) | `benchmark_data` is new (4200 rows, column `good`). `svm_runs` holds real runs. |
 
 New: `$predict()` (also as `predict()`), `$as_search_space()`, `$as_param_set()`,
