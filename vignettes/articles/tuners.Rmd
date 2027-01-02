@@ -147,6 +147,22 @@ If you ask for a search space from such a learner, a message says so:
 invisible(top$as_search_space())
 ```
 
+## Weighted draws without a region
+
+`LearnerSubspaceDensity` keeps your whole search space and only draws good areas of past
+tasks more often. Use it with `$as_design()` or `$as_sampler()`, in the same way as above.
+Its `$as_search_space()` is just your `space`.
+
+```{r}
+weighted <- LearnerSubspaceDensity$new()$train(past)
+instance <- make_instance(space, 20)
+opt("design_points", design = weighted$as_design(20)$data)$optimize(instance)
+instance$result_x_domain
+```
+
+[Weighted draws and similar tasks](weighted-draws.html) shows it with hyperband, with
+Bayesian optimisation and with weights for past tasks.
+
 ## Hyperband
 
 **Hyperband** tries many configurations with a small **budget** (for example few

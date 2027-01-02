@@ -92,6 +92,19 @@ the ellipsoid was slightly ahead.
 * Take the **parallelotope** for grid search: an even grid stays even in it, as long as
   the shape stays within the bounds of the search space.
 
+## Which learner, and when?
+
+| Learner | Take it if |
+|---|---|
+| `LearnerSubspaceBox` | you want plain ranges that are easy to read, for any tuner |
+| `LearnerSubspaceEllipsoid` | good values of one hyperparameter depend on another, and you want a region for any tuner |
+| `LearnerSubspaceParallelotope` | the same, and you also want grid search |
+| `LearnerSubspaceDensity` | you do not want hard limits: random search, hyperband or the start of Bayesian optimisation |
+
+The last one learns no region. It draws configurations from the whole search space, most
+of them close to good past runs. See
+[Weighted draws and similar tasks](https://nikogerman.github.io/spacefinder/articles/weighted-draws.html).
+
 ## Settings
 
 The rest of this page uses the real runs in `svm_runs`.
@@ -166,6 +179,13 @@ plot(gamma ~ cost, near, log = "xy", pch = 16, cex = 0.4, main = "top_runs",
 Only `$as_sampler()` and `$as_design()` use the density. With `$as_search_space()` the
 tuner decides where to search.
 
+### Weights for past tasks
+
+By default every past task counts the same. `train(task, weights = ...)` changes this, for
+every learner. The weights come from `task_similarity()`, which compares a few tries on the
+new data set with the past tasks, or from your own knowledge. The checks below do not use
+weights.
+
 ## Check the region
 
 `resample_subspace()` leaves out one task, learns the region from the other tasks, and
@@ -236,6 +256,8 @@ because it was picked for being the best.
 * **You can try many configurations.** The benefit is largest for the first few.
 * **The new task is unlike the past ones.** No check on past tasks can tell you about it.
 * **The good area has several separate parts.** One region also covers what lies between.
+
+In the last two cases, consider `LearnerSubspaceDensity`: it rules nothing out.
 
 The check assumes that the past runs were spread over the search space more or less at
 random. Runs from Bayesian optimisation crowd the good areas. The whole search space

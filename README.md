@@ -71,6 +71,29 @@ tnr("random_search")$optimize(instance)
 instance$result_x_domain
 ```
 
+### Weights instead of limits
+
+`LearnerSubspaceDensity` learns no region. The whole search space stays
+possible, but most configurations are drawn close to good runs of past
+tasks:
+
+``` r
+set.seed(1)
+weighted <- LearnerSubspaceDensity$new()$train(task)
+data.table::rbindlist(weighted$as_design(3)$transpose())
+#>         cost       gamma
+#>        <num>       <num>
+#> 1: 248.83021 0.021457522
+#> 2:  26.08628 0.017979142
+#> 3: 143.49089 0.009892632
+```
+
+A tuner takes these draws from `$as_design()` or `$as_sampler()`, not
+from a search space. After a few tries on the new data set,
+`task_similarity()` lets similar past tasks count more, for every
+learner. See [Weighted draws and similar
+tasks](https://nikogerman.github.io/spacefinder/articles/weighted-draws.html).
+
 Guides: [Get
 started](https://nikogerman.github.io/spacefinder/articles/get-started.html),
 [Choose a
@@ -88,7 +111,9 @@ data with five random configurations, a learned box beat the whole
 search space on 88 to 100% of the data sets for support vector machines
 with a radial kernel, XGBoost, the elastic net and decision trees. For
 random forests it was usually worse, because their best settings differ
-between data sets. `resample_subspace()` tells you which case yours is.
+between data sets. In another test, weighted draws did better than a box
+for random forests, on 8 data sets. `resample_subspace()` tells you
+which case yours is for a region.
 
 Bayesian optimisation finds good areas by itself, so a region helps it
 less. There, use the region for the first configurations at most, and

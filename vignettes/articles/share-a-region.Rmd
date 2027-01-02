@@ -134,10 +134,29 @@ With `density = "top_runs"`, the file also holds the positions of the top runs i
 the region again, with a weight for each. The weight depends on how good the run was
 within its task.
 
+**A `LearnerSubspaceDensity` holds the names of the past tasks**, and the position of
+every top run. `coef()` shows both:
+
+```{r}
+dens <- LearnerSubspaceDensity$new()$train(private_past)
+head(coef(dens), 3)
+c(rows = nrow(coef(dens)), task_names = holds(dens, "client_"))
+```
+
+**Weights carry task names, too.** A learner of any kind that was trained with `weights`
+stores one weight per past task, under its name:
+
+```{r}
+own <- setNames(rep(1, length(private_past$task_names)), private_past$task_names)
+own[1] <- 0.5
+with_weights <- LearnerSubspaceBox$new(max_outlier_frac = 0)$train(private_past, weights = own)
+c(task_names = holds(with_weights, "client_"))
+```
+
 **A factor column keeps only the names that are used.** A factor is R's type for
 categories, and it can remember names that no row uses. `$outliers` drops them. So the
-name of a task without an outlier is not in the file. Here no run is left out
-(`max_outlier_frac = 0`), and no task name is:
+name of a task without an outlier is not in `$outliers`. Here no run is left out
+(`max_outlier_frac = 0`) and no weights are given, and no task name is in the file:
 
 ```{r}
 factor_runs <- copy(private_runs)[, task := factor(task)]
@@ -170,7 +189,9 @@ you trained with `by`, the names of its values are included too (`levels`).
 
 Rules that follow:
 
-* Treat a saved learner like the data themselves. The same holds for a sampler from
+* Treat a saved learner like the data themselves. This includes a
+  `LearnerSubspaceDensity` and what its `coef()` returns: positions of all top runs and
+  task names. The same holds for a sampler from
   `$as_sampler()`, which with `density = "top_runs"` holds the positions of the top runs in
   the region, and for the results of `resample_subspace()` and `tune_subspace()`, which
   hold the names of all tasks.

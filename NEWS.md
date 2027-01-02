@@ -11,9 +11,10 @@ Start of a rewrite towards 1.0.0.
 
 ## Documentation
 
-* Two vignettes, "Get started" and "Choose a region", nine website articles (a
-  complete example, own past runs, tuners, one region per level, sharing a region, common
-  questions, when a region helps, how it works, moving from 0.2.2), and a grouped reference index on the website.
+* Two vignettes, "Get started" and "Choose a region", ten website articles (a
+  complete example, own past runs, tuners, weighted draws and similar tasks, one region per
+  level, sharing a region, common questions, when a region helps, how it works, moving from
+  0.2.2), and a grouped reference index on the website.
 
 ## Changes to the results
 

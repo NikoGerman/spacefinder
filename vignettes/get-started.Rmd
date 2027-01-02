@@ -187,6 +187,24 @@ new$result_y
 
 `result_y` is the classification error of the best tree: the share of wrong answers.
 
+## Without limits
+
+A region rules values out. `LearnerSubspaceDensity` does not: every configuration of the
+search space stays possible. It only **draws** (picks at random) more often close to good
+past runs. By default 25% of the draws are spread evenly over the whole search space.
+
+```{r}
+weighted <- LearnerSubspaceDensity$new()$train(task)
+set.seed(1)
+data.table::rbindlist(weighted$as_design(5)$transpose())
+```
+
+Use `$as_design()` or `$as_sampler()`. A search space cannot carry these weights.
+
+After a few tries on a new data set, `task_similarity()` finds the past tasks that behave
+alike. `learner$train(task, weights = ...)` then lets them count more. The website shows
+the [whole loop](https://nikogerman.github.io/spacefinder/articles/weighted-draws.html).
+
 ## What next
 
 * [Choose a region](choose-a-region.html): the three shapes, their settings, and how to

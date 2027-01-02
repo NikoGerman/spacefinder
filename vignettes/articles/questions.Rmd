@@ -204,8 +204,9 @@ leave out some of the good runs. Check your configuration:
 box$predict(data.frame(cost = 1000, gamma = 100))
 ```
 
-`margin` is 0 on the boundary and negative outside. You do not have to give up your
-value: evaluate it together with draws from the region, in your whole search space. For
+`margin` is 0 on the boundary and negative outside. You can use
+[weighted draws](#i-do-not-want-hard-limits) instead, which rule nothing out. Or keep the
+region and do not give up your value: evaluate it together with draws from the region, in your whole search space. For
 log scales, paradox expects logarithms:
 
 ```{r}
@@ -215,6 +216,67 @@ design
 
 Then use `tnr("design_points", design = design)` with your own `space`, as in
 [Tune inside a region](tuners.html).
+
+### I do not want hard limits
+
+Use `LearnerSubspaceDensity`. Every configuration of your search space stays possible, and
+good areas of past tasks are drawn more often:
+
+```{r}
+weighted <- LearnerSubspaceDensity$new()$train(past)
+weighted$predict(data.frame(cost = 1000, gamma = 100))
+set.seed(4)
+rbindlist(weighted$as_design(3)$transpose())
+```
+
+`density` compares with even draws: 1 means drawn as often, 0.5 half as often. Use
+`$as_design()` or `$as_sampler()`. See [Weighted draws and similar tasks](weighted-draws.html).
+
+### Which past tasks are like mine?
+
+Try a few configurations on your data set, then call `task_similarity()`. Here one task of
+`svm_runs` plays your data set, and 10 of its runs are your tries:
+
+```{r}
+new <- svm_runs$task == svm_runs$task[1]
+others <- as_task_subspace(svm_runs[!new, ], target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+set.seed(1)
+tries <- svm_runs[sample(which(new), 10), c("cost", "gamma", "auc")]
+similar <- task_similarity(others, tries)
+head(similar[order(-weight, task)], 5)
+```
+
+A task with a high `agreement` put your tries into the same order as you saw them. Read
+`agreement` and not only `weight`: one task always has weight 1, even if none is similar.
+A description of the data set (size, number of features, class balance) did not help to
+find similar tasks in [our test](weighted-draws.html#what-our-tests-say).
+
+### Several good areas
+
+If good values lie in two places far apart, one region also covers what lies between.
+Weighted draws handle this better. `benchmark_data` is **simulated**, and its `"RMSprop"`
+case has two good areas:
+
+```{r, fig.alt = "max_depth against learning_rate, shaded by how often weighted draws go there. Two dark areas, lower left and upper right, with lighter space between them."}
+rms <- as_task_subspace(benchmark_data[benchmark_data$optimizer == "RMSprop", ],
+  target = "auc", direction = "maximize",
+  param_set = ps(learning_rate = p_dbl(1e-5, 1, logscale = TRUE), max_depth = p_int(1, 20)),
+  task_col = "task")
+two <- LearnerSubspaceDensity$new()$train(rms)
+plot(two)
+```
+
+```{r}
+places <- data.frame(
+  place = c("first area", "second area", "between them", "an empty corner"),
+  learning_rate = 10^c(-3.75, -1.25, -2.5, -3.75), max_depth = c(5L, 15L, 10L, 18L))
+data.frame(place = places$place, density = round(two$predict(places)$density, 2))
+```
+
+The two areas are drawn far more often than with even draws. The space between them is
+drawn less often than with even draws, but more often than the empty corner: the two areas
+are partly smoothed together. A learner with a region cannot leave out the middle.
 
 ### Can I widen or change a region by hand?
 

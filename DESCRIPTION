@@ -7,7 +7,9 @@ Authors@R:
 Description: Learns regions of promising hyperparameter values from the
     results of past tuning runs, following Perrone et al. (2019)
     <doi:10.48550/arXiv.1909.12552>, so that tuners from 'mlr3' can restrict
-    their search to these regions.
+    their search to these regions. It can also keep the whole search space
+    and only draw configurations more often close to the best of these
+    results.
 License: Apache License (>= 2)
 Copyright: See file inst/COPYRIGHTS for the data set 'svm_runs'.
 Encoding: UTF-8

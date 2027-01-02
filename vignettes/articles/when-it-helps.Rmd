@@ -221,6 +221,30 @@ region that the other data sets point to.
 You do not know in advance whether your new data set is like that. If it matters, keep
 some evaluations for the whole space.
 
+## Random forests and weights instead of limits
+
+A second study compared regions with `LearnerSubspaceDensity`, which keeps the whole
+search space and only draws good areas more often. Here, unlike in the first tables, a
+forest fitted to the runs of the left-out data set stood in for training. So do not compare
+the numbers with those above. Mean regret for random forests:
+
+```{r}
+second <- as.data.table(read.csv("../../data-raw/weighted_study.csv.gz"))
+draws <- c(random_full = "whole space", random_box = "box, even",
+  random_box_top = "box, top_runs", random_kernel75 = "weighted draws")
+second <- second[left_out == FALSE & algorithm == "ranger" & way %in% names(draws)]
+second <- second[, .(regret = mean(regret)), by = .(task, way, n_evals)]
+wide <- dcast(second, factor(draws[way], draws) ~ n_evals, value.var = "regret",
+  fun.aggregate = mean)
+setnames(wide, 1, "way")
+knitr::kable(wide, digits = 3)
+```
+
+The columns are the number of configurations. Both boxes lose against the whole space.
+Weighted draws are about level at 10 and better at 5, 20 and 30. These are only
+`r uniqueN(second$task)` data sets. More in
+[Weighted draws and similar tasks](weighted-draws.html).
+
 ## What this study cannot show
 
 * The past runs were **drawn at random**. Runs from Bayesian optimisation or by hand
@@ -245,7 +269,8 @@ some evaluations for the whole space.
    or turns into a loss. With Bayesian optimisation, use the region only to start.
 3. Is your algorithm one where the good area is similar across data sets? In this study:
    elastic net, SVM (radial), XGBoost and decision trees. Random forests and nearest
-   neighbours were not.
+   neighbours were not. If you do not know, or do not want hard limits, consider
+   [weighted draws](weighted-draws.html).
 4. After training, look at `$volume`. Above about 0.75 is a warning sign.
 5. **Measure it** on your past tasks with `resample_subspace()`:
 

@@ -146,6 +146,20 @@ from_mlr3
 The names of the list become the task names. The search space, the measure and its
 direction are read from mlr3.
 
+## Weights for past tasks
+
+Every past task counts the same, unless you give weights to `$train()`. You need one value
+for every task. Only the ratios matter, and 0 drops a task:
+
+```{r}
+weighted <- LearnerSubspaceBox$new(top_frac = 0.2)$train(from_mlr3,
+  weights = c(cancer = 1, credit = 0.5, sonar = 0))
+weighted
+```
+
+`task_similarity()` can compute the weights from a few tries on a new data set. See
+[Weighted draws and similar tasks](weighted-draws.html#similar-tasks-count-more).
+
 ## Failed runs
 
 Runs that crashed have no performance. In a table you must remove them yourself:

@@ -233,6 +233,28 @@ of the hard cases in these data. `resample_subspace()` does this check for every
 and reports the numbers, see
 [when does a region help?](when-it-helps.html).
 
+`LearnerSubspaceDensity` draws near past top runs in the same way, but over the whole
+search space instead of a region, and by default only 25% of the draws are even.
+
+## Step 9: give similar tasks more weight (optional)
+
+A few tries on a new data set show which past tasks behave like it. Here `kc1` plays the
+new data set, and 10 of its runs are the tries:
+
+```{r}
+set.seed(1)
+tries <- hidden[sample(.N, 10), .(cost, gamma, auc)]
+similar <- task_similarity(others, tries)
+head(similar[order(-weight, task)], 4)
+```
+
+For each past task, the package predicts the result of every try from the runs of that task
+nearby (a weighted mean of their ranks). `agreement` is the share of pairs of tries that
+this prediction puts in the right order. With `n` tries, the weight of a task is
+`exp(n * (agreement - max(agreement)))`, so the best task has weight 1.
+`$train(task, weights = similar)` then lets each task count with its weight, in all steps
+above. See [Weighted draws and similar tasks](weighted-draws.html).
+
 ## For those who want the formulas
 
 * `x` is a configuration on paradox's scale (log-scale values are logged). `u` is `x`
