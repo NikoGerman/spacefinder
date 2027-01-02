@@ -1,6 +1,6 @@
 Package: spacefinder
 Title: Learn Hyperparameter Search Regions from Past Tuning Runs
-Version: 0.2.2.9000
+Version: 0.9.0
 Authors@R: 
     person("Nikolai", "German", , "niko.german@gmail.com", role = c("aut", "cre"),
     comment = c(ORCID = "https://orcid.org/0009-0001-7394-8367"))

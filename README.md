@@ -99,9 +99,6 @@ started](https://nikogerman.github.io/spacefinder/articles/get-started.html),
 [Choose a
 region](https://nikogerman.github.io/spacefinder/articles/choose-a-region.html)
 and [all articles](https://nikogerman.github.io/spacefinder/articles/).
-The website shows them once this version is published there. Until then,
-read their source [on
-GitHub](https://github.com/NikoGerman/spacefinder/tree/rewrite/vignettes).
 
 ## When does it help?
 
@@ -148,8 +145,12 @@ original search space: `as_task_subspace(..., param_set = space)`.
 
 ## Status
 
-The package is being rewritten towards version 1.0.0, so details may
-still change. See [NEWS.md](NEWS.md). Coming from 0.2.2? See [Move from
+This is a release candidate for version 1.0.0. Names and arguments
+should stay as they are now. Did you try it? Please [tell
+us](https://github.com/NikoGerman/spacefinder/issues/new/choose) what
+worked and what did not. Changes are in the
+[changelog](https://nikogerman.github.io/spacefinder/news/). Coming from
+0.2.2? See [Move from
 0.2.2](https://nikogerman.github.io/spacefinder/articles/migration.html).
 
 ## Installation
@@ -159,7 +160,7 @@ The new version is not on CRAN yet. Install it from GitHub:
 ``` r
 install.packages(c("checkmate", "data.table", "paradox", "R6"))
 install.packages(
-  "https://github.com/NikoGerman/spacefinder/archive/refs/heads/rewrite.tar.gz",
+  "https://github.com/NikoGerman/spacefinder/archive/refs/tags/v0.9.0.tar.gz",
   repos = NULL, type = "source"
 )
 ```

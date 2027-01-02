@@ -1,101 +1,54 @@
-# spacefinder 0.2.2.9000
+# spacefinder 0.9.0
 
-Start of a rewrite towards 1.0.0.
+Release candidate for 1.0.0, written from scratch. **Code for 0.2.2 does not run with
+it**; the website article "Move from 0.2.2" has a table of old and new names. Names and
+arguments should now stay as they are. If something bothers you, tell us before 1.0.0:
+<https://github.com/NikoGerman/spacefinder/issues>.
 
-## Breaking changes
+## Learn from past runs
 
-* The previous implementation (learners, task class, methods, plots and
-  vignettes) has been removed. It remains available at the tag `v0.2.2-legacy`.
-  The new API replaces them.
-* R 4.2.0 or later is now required.
+* `as_task_subspace()` takes a table of past tuning runs, or 'mlr3' tuning instances,
+  archives and `AutoTuner`s. You state the search space and the `direction`, so measures
+  that are minimised work, and units no longer matter.
+* Three shapes: `LearnerSubspaceBox` (a range per hyperparameter),
+  `LearnerSubspaceEllipsoid` and `LearnerSubspaceParallelotope` (a tilted box; it replaces
+  `LearnerSubspacePolygon`). All have the same settings. `top_frac` says how many runs
+  count as good, `max_outlier_frac` how many of these may be left out.
+* `LearnerSubspaceDensity` sets no limits. It draws three quarters of the configurations
+  close to good past runs and the rest from the whole search space.
+* `task_similarity()` compares your first tries with past tasks. With
+  `$train(task, weights = )`, similar tasks then count more, for every learner.
+* A categorical column (`by`), such as an optimizer or a kernel, gets its own region or
+  weights per value.
 
-## Documentation
+## Use a region
 
-* Two vignettes, "Get started" and "Choose a region", ten website articles (a
-  complete example, own past runs, tuners, weighted draws and similar tasks, one region per
-  level, sharing a region, common questions, when a region helps, how it works, moving from
-  0.2.2), and a grouped reference index on the website.
+* `$as_search_space()` returns a search space for any 'mlr3' tuner and keeps the shape.
+  `$as_sampler()` is for hyperband, `$as_design()` gives configurations to try first, and
+  `$as_param_set()` plain limits.
+* `predict()` tells whether a configuration is in the region, and for
+  `LearnerSubspaceDensity` how often it is drawn.
+* With `density = "top_runs"`, half of the drawn configurations lie close to past top runs.
+  This replaces `augment()`.
 
-## Changes to the results
+## Check a region
 
-* `top_frac`: many equal results at the cut-off no longer all count as top runs. They are
-  kept or left out together, whichever comes closer to `top_frac`.
+* `resample_subspace()` tests a region on past tasks that were left out when it was
+  learned. `tune_subspace()` uses this to choose the shape and the settings.
+* `summary()`, `coef()` and `plot()` work the same way for all shapes.
 
-## Weighted draws and similar past tasks
+## Data and documentation
 
-* `LearnerSubspaceDensity` keeps the whole search space, but draws most configurations close
-  to past top runs. The setting `explore` is the share of even draws.
-* `task_similarity()` compares a few first tries on a new data set with the past tasks and
-  gives each of them a weight. With `level`, the tries can come from a search for one value
-  of the `by` column.
-* `$train()` of all learners takes `weights` for the past tasks, from `task_similarity()` or
-  from your own knowledge.
+* `svm_runs` holds 5228 real tuning runs on 28 data sets. `benchmark_data` is new:
+  simulated runs with a known good area.
+* Two vignettes and ten website articles.
 
-* `summary()` of a `LearnerSubspaceDensity` shows in the table `draws` where the draws
-  concentrate. `tune_subspace()` has a column `explore` for it.
-* Column names `.task` and `.level` are reserved, like `.weight` and `.row`.
+## Installation
 
-## New features
-
-* Plots with `plot()` or `ggplot2::autoplot()` (package ggplot2, suggested): a
-  learned region with its top configurations, the results of `resample_subspace()`,
-  and the gain or the coverage and volume of the combinations of `tune_subspace()`.
-* `coef()` returns `A`, `b` and the centre of each region, in the same form for all
-  shapes. `summary()` of a learner shows its size, the configurations left out, the
-  bounds and which hyperparameters go together.
-* The new setting `density` of all learners chooses how `$as_sampler()` and
-  `$as_design()` draw configurations: evenly from the region (`"uniform"`, the default)
-  or half of them close to past top runs (`"top_runs"`). It replaces the former
-  `augment()` methods. `resample_subspace()` takes it into account, and
-  `tune_subspace()` can compare both values.
-* `resample_subspace()` checks a region on past tasks that were left out when it
-  was learned: regret, coverage and volume, with intervals. `tune_subspace()`
-  uses it to choose the shape and the settings.
-* `as_task_subspace()` accepts 'mlr3' and 'bbotk' tuning instances, their
-  archives, trained `AutoTuner`s and named lists of these, so past runs no longer
-  need to be put into a table by hand.
-* Learned regions can be handed to 'mlr3' tuners. `$as_search_space()` returns a
-  search space for any tuner and keeps the shape of the region,
-  `$as_sampler()` returns a sampler for hyperband, `$as_design()` returns a
-  `paradox::Design` of configurations to try first, and `$as_param_set()` returns
-  plain limits. All of them support a `by` column. `predict()` and `$predict()` tell
-  whether a configuration is in the region.
-* In all result tables, the value of the `by` column is in the column `level`.
-  Arguments that a `plot()`, `summary()` or `coef()` method does not use are an error.
-* A learner saved with `saveRDS()` is meant for use with the same version, and warns
-  once if another version is installed.
-* `LearnerSubspaceParallelotope` learns a box that may be tilted and sheared. It
-  replaces `LearnerSubspacePolygon`, whose result depended on how the data lie
-  relative to the axes. It has the same settings and results as the other
-  learners and needs no external solver.
-* `LearnerSubspaceEllipsoid` learns an ellipsoid, in which good values of one
-  hyperparameter can depend on another. It has the same settings and results as
-  `LearnerSubspaceBox`, works if a hyperparameter is constant, and needs no
-  external solver. `$bounds` gives the smallest box around the ellipsoid.
-* `LearnerSubspaceBox` learns a range for each hyperparameter from the best past
-  configurations. It leaves out unusual ones, up to the share
-  `max_outlier_frac`, if this makes the ranges smaller. The result does not
-  depend on units. `$predict()` tells whether a configuration is inside, and
-  `$bounds`, `$volume` and `$outliers` describe the result. The help page
-  `LearnerSubspace` explains what all learners have in common.
-* `TaskSubspace` and `as_task_subspace()` hold past tuning runs with their
-  search space and an explicit `direction`, so minimised measures work.
-  Tasks (`task_col`) and a categorical column (`by`) are optional.
-* `$top()` returns the best configurations of each task, with
-  weights that give every task the same total within each value of `by`.
-* `benchmark_data` is new: simulated runs on ten tasks with known good areas and
-  a few misleading runs. The column `good` holds the truth.
-* New data set `svm_runs`: 5228 real tuning runs of a support vector machine on
-  28 data sets from OpenML.
-
-## Internal changes
-
-* Learning an ellipsoid or a parallelotope is 3 to 15 times as fast as in the first
-  version, mainly because the solver is now written in C. This adds no dependency.
-* If the C code cannot be compiled, the package installs anyway, says so and uses the
-  same solver written in R. The new setting `solver` of both learners chooses
-  between `"auto"`, `"C"` and `"R"`.
-* Added `R CMD check` on GitHub Actions, including a weekly scheduled run.
+* CVXR and the other solver packages are no longer needed. The solver is part of the
+  package, in C and, if that cannot be compiled, in R.
+* R 4.2.0 or later is required.
+* The old version remains available under the tag `v0.2.2-legacy`.
 
 # spacefinder 0.2.2
 
