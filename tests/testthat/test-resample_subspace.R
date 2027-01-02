@@ -219,7 +219,7 @@ test_that("wrong input gives a clear error", {
   expect_error(resample_subspace(peaks(0.2), box()), "TaskSubspace")
   expect_error(resample_subspace(peak_task(0.2), box()), "at least 2 past tasks")
   expect_error(resample_subspace(plain_task(data.frame(x = 0.5), x_space()), box()), "task_col")
-  expect_error(resample_subspace(task, "box"), "region learner")
+  expect_error(resample_subspace(task, "box"), "learner of this package")
   expect_error(resample_subspace(task, box(), folds = 4), "number of tasks \\(3\\)")
   expect_error(resample_subspace(task, box(), folds = 1), "folds")
   expect_error(resample_subspace(task, box(), n_evals = 0), "n_evals")

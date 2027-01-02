@@ -16,7 +16,7 @@ resample_subspace(task, learner, folds = NULL, n_evals = 5)
 \item{task}{(\link{TaskSubspace}) Past tuning runs with a task column and at least
 two past tasks.}
 
-\item{learner}{(\link{LearnerSubspace}) A region learner, for example
+\item{learner}{(\link{LearnerSubspace}) Any learner of this package, for example
 \link{LearnerSubspaceBox}. It is copied and not changed.}
 
 \item{folds}{(\code{integer(1)} or \code{NULL}) With \code{NULL}, one task is left out at a
@@ -84,8 +84,8 @@ configurations of the other tasks are then picked more often. This takes longer 
 very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 
 For \link{LearnerSubspaceDensity} there is no region. All runs of the held-out task can be
-picked, each with a probability proportional to the density, and \code{coverage} and \code{volume}
-are 1.
+picked: the share \code{explore} of the probability is spread evenly over them, and the rest
+follows the density close to past top runs. \code{coverage} and \code{volume} are 1.
 
 This assumes that the past runs were spread over the search space more or less
 at random, as with random search or a grid. Runs from Bayesian optimisation

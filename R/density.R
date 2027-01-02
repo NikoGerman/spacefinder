@@ -83,10 +83,12 @@ rank_weight <- function(score, task, weight) {
   weight
 }
 
-# Average ranks. Equal values can differ in the last bits, as in select_top().
+# Average ranks. Equal values can differ in the last bits, as in select_top(). Each pair of
+# neighbours has its own tolerance, so that one huge value does not make all others equal.
 tied_rank <- function(x) {
   sorted <- order(x)
-  step <- c(0, diff(x[sorted])) > 1e-12 * max(abs(x))
+  y <- x[sorted]
+  step <- c(FALSE, diff(y) > 1e-12 * pmax(abs(y[-1]), abs(y[-length(y)])))
   group <- integer(length(x))
   group[sorted] <- cumsum(step)
   rank(group)
@@ -197,13 +199,17 @@ mixture_sample <- function(region, kernel, n, explore = 0.5) {
 #' @return Weights that sum to 1.
 #' @noRd
 draw_weight <- function(region, kernel, u) {
-  n <- nrow(u)
-  density <- region_density(kernel, pmin(pmax(unit_to_canonical(region, u), -1), 1))
+  mix_weight(region_density(kernel, pmin(pmax(unit_to_canonical(region, u), -1), 1)), 0.5)
+}
+
+# The even draws get exactly the share `explore`, and the rest follows `density`
+mix_weight <- function(density, explore) {
+  n <- length(density)
   total <- sum(density)
   if (total == 0) {
     return(rep(1 / n, n))
   }
-  0.5 / n + 0.5 * density / total
+  explore / n + (1 - explore) * density / total
 }
 
 #' Density along one hyperparameter, relative to even draws
@@ -243,9 +249,14 @@ axis_density <- function(kernel, j, at, spec) {
 #' @param model The model of a `LearnerSubspaceDensity`.
 #' @param level Number of the level.
 #' @param u (`matrix`) Configurations inside \[0, 1\]^p.
-#' @return One value per row, 1 if it is as likely as with even draws.
+#' @return One value per row, 1 if it is as likely as with even draws. `close_density()` is
+#'   the part close to top runs alone, `model_density()` includes the even draws.
 #' @noRd
 model_density <- function(model, level, u) {
+  model$explore + (1 - model$explore) * close_density(model, level, u)
+}
+
+close_density <- function(model, level, u) {
   kernel <- model$kernels[[level]]
   integer <- which(model$spec$integer)
   # the other axes together as in region_density(), which is faster than one by one
@@ -271,7 +282,7 @@ model_density <- function(model, level, u) {
     }
     out[rows] <- colSums(factor * product)
   }
-  model$explore + (1 - model$explore) * out
+  out
 }
 
 # The same for all combinations of positions `x` of hyperparameter `i` and `y` of `j`, or

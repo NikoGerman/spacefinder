@@ -68,7 +68,73 @@ test_that("the agreement and the weight are those of the definition", {
   expect_equal(result$agreement, unname(expected))
   # a single run says nothing
   expect_identical(result$agreement[6], 0.5)
-  expect_equal(result$weight, unname(exp(10 * (expected - max(expected)))))
+  # the number of tries that give as many pairs with different results
+  i <- utils::combn(10, 2)
+  n_pairs <- sum(new$score[i[1, ]] != new$score[i[2, ]])
+  expect_lt(n_pairs, 45)
+  n <- (1 + sqrt(1 + 8 * n_pairs)) / 2
+  expect_equal(result$weight, unname(exp(n * (expected - max(expected)))))
+  # all pairs usable: the number of tries
+  result <- task_similarity(as_task(data), first_tries(9))
+  expect_equal(result$weight, exp(9 * (result$agreement - max(result$agreement))))
+})
+
+test_that("tries with equal results do not count as information", {
+  task <- as_task(group_runs())
+  new <- first_tries(10)
+  new$score <- 1
+  # only one pair: one try of the level `y` is better than the other
+  data <- group_runs()
+  data$kind <- rep(c("x", "y"), 150)
+  new$kind <- c(rep("x", 8), "y", "y")
+  new$score[10] <- 2
+  expect_message(result <- task_similarity(as_task(data, by = "kind"), new), "only 1 pair")
+  expect_true(all(result$agreement %in% c(0, 1)))
+  expect_equal(result$weight, exp(2 * (result$agreement - 1)))
+  # one try differs from nine equal ones: 9 pairs, like between 4 and 5 tries
+  new$score <- c(rep(1, 9), 2)
+  expect_message(result <- task_similarity(task, new), "only 9 pairs")
+  expect_equal(result$weight, exp((1 + sqrt(73)) / 2 * (result$agreement - max(result$agreement))))
+})
+
+test_that("extreme results do not hide the order of the others", {
+  data <- group_runs()
+  data$score <- -data$score
+  new <- first_tries(12)
+  new$score <- -new$score
+  minimize <- function(data, new) task_similarity(as_task(data, direction = "minimize"), new)
+  expected <- minimize(data, new)
+  # failed runs with a huge error, which are the worst runs anyway
+  worst <- function(data) {
+    data$score[which.max(data$score)] <- 1e13
+    data
+  }
+  past <- do.call(rbind, lapply(split(data, data$task), worst))
+  expect_equal(minimize(past, new), expected)
+  expect_equal(minimize(data, worst(new)), expected)
+  expect_equal(tied_rank(c(3, 1e13, 1, 1 + 1e-15, 2)), c(4, 5, 1.5, 1.5, 3))
+  expect_equal(tied_rank(-c(3, 1e13, 1, 1 + 1e-15, 2)), c(2, 1, 4.5, 4.5, 3))
+  expect_equal(tied_rank(c(0, -1e-20, 1e-20)), c(2, 1, 3))
+})
+
+test_that("differences in the last bits are ties", {
+  # 0.1 + 0.2 is not 0.3
+  pairs <- cbind(c(1, 2), c(1, 3), c(3, 1))
+  expect_identical(pair_order(c(0.1 + 0.2, 0.3, 0.2), pairs, 1e-12), c(0, 1, -1))
+  # results
+  task <- as_task(group_runs())
+  new <- rbind(first_tries(8), first_tries(8))
+  exact <- task_similarity(task, new)
+  new$score[9:16] <- new$score[9:16] * (1 + 4e-16)
+  expect_false(identical(new$score[1:8], new$score[9:16]))
+  expect_equal(task_similarity(task, new), exact)
+  # predictions: by symmetry, they are equal for tries on both sides of the middle
+  a <- c(0.1, 0.23, 0.37)
+  past <- data.frame(a = c(a, 1 - a), b = 0.5, score = c(3, 1, 2), task = "t")
+  for (d in c(0.03, 0.11, 0.17, 0.29, 0.41)) {
+    tries <- data.frame(a = c(0.5 - d, 0.5 + d), b = 0.5, score = c(1, 2))
+    expect_identical(suppressMessages(task_similarity(as_task(past), tries))$agreement, 0.5)
+  }
 })
 
 test_that("positions are those of the search space, also for integers and log scales", {
@@ -140,7 +206,28 @@ test_that("with `by`, only runs of the same level are compared", {
   new <- new[1:2, ]
   new$kind <- c("x", "y")
   expect_error(task_similarity(as_task(data, by = "kind"), new), "at least 2 .*same value of 'kind'")
-  expect_error(task_similarity(as_task(data, by = "kind"), first_tries()), "kind")
+})
+
+test_that("`level` names the value of `by` that was tuned", {
+  data <- group_runs(80)
+  data$kind <- rep(c("x", "y"), 240)
+  data$score <- ifelse(data$kind == "y", -data$score, data$score)
+  task <- as_task(data, by = "kind")
+  new <- first_tries(12)
+  expect_error(task_similarity(task, new), "Set `level`.*'x', 'y'")
+  for (name in c("x", "y")) {
+    with_column <- cbind(new, kind = name)
+    expect_equal(task_similarity(task, new, level = name), task_similarity(task, with_column))
+    expect_error(task_similarity(task, with_column, level = name), "Leave `level` out")
+  }
+  for (bad in list("z", c("x", "y"), NA, character())) {
+    expect_error(task_similarity(task, new, level = bad), "one value of 'kind'.*'x', 'y'")
+  }
+  expect_error(task_similarity(as_task(group_runs()), new, level = "x"), "no `by` column")
+  data$kind <- data$kind == "x"
+  logical <- as_task(data, by = "kind")
+  expect_equal(task_similarity(logical, new, level = TRUE), task_similarity(task, new, level = "x"))
+  expect_equal(task_similarity(logical, new, level = FALSE), task_similarity(task, new, level = "y"))
 })
 
 test_that("too few tries are an error or a message", {
@@ -149,7 +236,7 @@ test_that("too few tries are an error or a message", {
   expect_error(task_similarity(task, new[1, ]), "at least 2")
   new$score <- 1
   expect_error(task_similarity(task, new), "at least 2 .*different")
-  expect_message(task_similarity(task, first_tries(4)), "few")
+  expect_message(task_similarity(task, first_tries(4)), "Too few.*only 6 pairs")
   expect_no_message(task_similarity(task, first_tries(5)))
   new <- first_tries(10)
   new$score[2] <- NA
@@ -224,6 +311,37 @@ test_that("tries from a learned search space and an AutoTuner can be used", {
   expect_equal(task_similarity(task, at), task_similarity(task, table))
 })
 
+test_that("an instance that tuned one value of `by` needs `level`", {
+  skip_if_not_installed("mlr3tuning")
+  skip_if_not_installed("rpart")
+  space <- paradox::ps(
+    cp = paradox::p_dbl(1e-4, 0.1, logscale = TRUE), minsplit = paradox::p_int(2, 64, logscale = TRUE)
+  )
+  runs <- withr::with_seed(1, data.frame(
+    cp = 10^runif(120, -4, -1), minsplit = sample(2:64, 120, TRUE), task = rep(c("x", "y", "z"), 40),
+    split = rep(c("gini", "information"), each = 60)
+  ))
+  runs$score <- -abs(log10(runs$cp) + c(2, 3, 4))
+  task <- as_task(runs, space, by = "split")
+  learner <- LearnerSubspaceEllipsoid$new(top_frac = 0.5)$train(task)
+  instance <- mlr3tuning::ti(
+    task = mlr3::tsk("sonar"), learner = mlr3::lrn("classif.rpart"),
+    resampling = mlr3::rsmp("holdout"), measures = mlr3::msr("classif.ce"),
+    search_space = learner$as_search_space(level = "gini"),
+    terminator = bbotk::trm("evals", n_evals = 8)
+  )
+  invisible(utils::capture.output(
+    withr::with_seed(1, mlr3tuning::tnr("random_search", batch_size = 8)$optimize(instance))
+  ))
+  table <- data.table::rbindlist(instance$archive$data$x_domain)
+  table$score <- -instance$archive$data$classif.ce
+  quietly <- suppressMessages
+  expect_equal(quietly(task_similarity(task, instance, level = "gini")),
+    quietly(task_similarity(task, table, level = "gini")))
+  expect_error(task_similarity(task, instance), "Set `level`")
+  expect_error(task_similarity(task, instance, level = "other"), "'gini', 'information'")
+})
+
 # ---- weights in `$train()` ----
 
 all_learners <- list(
@@ -287,7 +405,7 @@ test_that("weights pull every learner towards the heavy tasks", {
       expect_gt(to_low$predict(new)$density[1], 5 * to_low$predict(new)$density[2])
       expect_gt(to_high$predict(new)$density[2], 5 * to_high$predict(new)$density[1])
       runs <- coef(to_low)
-      expect_equal(sum(runs$weight[startsWith(runs$task, "high")]), 0.06 / 3.06)
+      expect_equal(sum(runs$.weight[startsWith(runs$.task, "high")]), 0.06 / 3.06)
     } else {
       # the light group has less weight than the outliers, so it can be left out
       expect_lt(centre(to_low), 0.35)
@@ -310,11 +428,11 @@ test_that("each region of `by` uses the weights of the tasks it has", {
   learner <- LearnerSubspaceDensity$new()$train(task, weights)
   runs <- coef(learner)
   for (name in c("x", "y")) {
-    own <- runs[runs$level == name, ]
-    expect_equal(c(tapply(own$weight, own$task, sum)), weights / 21)
+    own <- runs[runs$.level == name, ]
+    expect_equal(c(tapply(own$.weight, own$.task, sum)), weights / 21)
   }
   one <- LearnerSubspaceDensity$new()$train(as_task(data[data$kind == "x", ]), weights)
-  expect_equal(coef(one)$weight, runs$weight[runs$level == "x"])
+  expect_equal(coef(one)$.weight, runs$.weight[runs$.level == "x"])
 })
 
 test_that("unusable weights are an error", {
@@ -339,6 +457,27 @@ test_that("unusable weights are an error", {
   before <- model_of(learner)
   expect_error(learner$train(task, -good))
   expect_identical(model_of(learner), before)
+})
+
+test_that("large whole numbers as names of tasks work in every form", {
+  data <- group_runs()
+  ids <- c(100000L, 200000L, 123456L, 1000000L, 7L, 2147480000L)
+  data$task <- ids[match(data$task, unique(data$task))]
+  task <- as_task(data)
+  expect_identical(task$task_names, as.character(c("7", "100000", "123456", "200000", "1000000", "2147480000")))
+  value <- seq_along(ids)
+  expected <- model_of(LearnerSubspaceDensity$new()$train(task, data.frame(task = ids, weight = value)))
+  expect_setequal(expected$runs$.task, task$task_names)
+  for (weights in list(
+    data.frame(task = as.double(ids), weight = value),
+    data.frame(task = format(ids, scientific = FALSE, trim = TRUE), weight = value),
+    stats::setNames(value, sprintf("%d", ids)),
+    data.frame(task = factor(sprintf("%d", ids)), weight = value)
+  )) {
+    expect_identical(model_of(LearnerSubspaceDensity$new()$train(task, weights)), expected)
+  }
+  expect_identical(task_similarity(task, first_tries())$task, task$task_names)
+  expect_setequal(resample_subspace(task, LearnerSubspaceBox$new())$results$task, task$task_names)
 })
 
 test_that("the weights are named in the output, and forgotten when training again", {

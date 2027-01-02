@@ -35,10 +35,10 @@
 #'     hyperparameter.
 #'
 #'   For [LearnerSubspaceDensity], one row per top run, those with the largest weight
-#'   first. The columns are `level`, `task` (the past task, only if the data have a task
-#'   column), one per hyperparameter with the value on the original scale, and `weight`,
-#'   which sums to 1 for each level. If a hyperparameter has one of these names, the other
-#'   column gets a `_` at the end.
+#'   first. The columns are `.level` (value of the `by` column, only if the task has one),
+#'   `.task` (the past task, only if the data have a task column), one per hyperparameter
+#'   with the value on the original scale, and `.weight`, which sums to 1 for each level. The
+#'   dots keep them apart from hyperparameters.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -92,23 +92,12 @@ coef.LearnerSubspaceDensity <- function(object, ...) {
   check_unused(...)
   model <- learner_model(object)
   runs <- data.table::copy(model$runs)
-  ids <- model$spec$ids
-  level <- runs$.level
-  # add "_" where a hyperparameter has the name already
-  free <- function(name) {
-    while (name %in% ids) name <- paste0(name, "_")
-    name
+  if (is.null(model$by)) {
+    data.table::set(runs, j = ".level", value = NULL)
+  } else {
+    data.table::set(runs, j = ".level", value = model$levels[runs$.level])
   }
-  data.table::set(runs, j = ".level", value = NULL)
-  if (!is.null(model$by)) {
-    data.table::set(runs, j = free("level"), value = model$levels[level])
-  }
-  if (!is.null(runs[[".task"]])) {
-    data.table::setnames(runs, ".task", free("task"))
-  }
-  data.table::setnames(runs, ".weight", free("weight"))
-  first <- intersect(c(free("level"), free("task")), names(runs))
-  data.table::setcolorder(runs, c(first, ids, free("weight")))
+  data.table::setcolorder(runs, intersect(c(".level", ".task"), names(runs)))
   runs[]
 }
 
@@ -126,10 +115,11 @@ coef.LearnerSubspaceDensity <- function(object, ...) {
 #' values of the second are lower. A box cannot express this, so it has no
 #' correlations.
 #'
-#' For [LearnerSubspaceDensity], `bounds` is not a limit, because everything can be drawn. It
-#' holds the range of each hyperparameter with the middle 80% of the draws that are close to
-#' top runs: 10% of them lie below and 10% above it. The even draws (setting `explore`) come
-#' on top and are not included.
+#' [LearnerSubspaceDensity] rules nothing out, so `bounds` are the limits of the search
+#' space. The table `draws` shows where the draws concentrate: the range of each
+#' hyperparameter with the middle 80% of the draws that are close to top runs. 10% of them
+#' lie below and 10% above it. The even draws (setting `explore`) come on top and are not
+#' included.
 #'
 #' @param object A trained [LearnerSubspace].
 #' @param x A result of `summary()`.
@@ -150,7 +140,9 @@ coef.LearnerSubspaceDensity <- function(object, ...) {
 #'
 #'   For [LearnerSubspaceDensity] the list is the same, with these differences: `size` has a
 #'   further column `n_tasks` (past tasks with top runs), nothing is left out and `volume` is
-#'   1, `bounds` is the range described above, and `relations` has no rows.
+#'   1, and `relations` has no rows. There is one more table, `draws`, with the columns
+#'   `level`, `parameter`, `lower` and `upper`: the range described above. With
+#'   `explore = 1` there is none.
 #'
 #'   The column `level` holds the value of the `by` column. It is absent in all
 #'   tables if the task has none.
@@ -216,7 +208,7 @@ summary.LearnerSubspaceDensity <- function(object, ...) {
   data.table::set(out$size, j = "n_tasks", value = tasks)
   first <- intersect(c("level", "n_top", "n_tasks"), names(out$size))
   data.table::setcolorder(out$size, first)
-  out$bounds <- density_range(model)
+  out$draws <- density_range(model)
   class(out) <- c("summary.LearnerSubspaceDensity", class(out))
   out
 }
@@ -321,7 +313,7 @@ print.summary.LearnerSubspaceDensity <- function(x, ...) {
   )
   shown <- intersect(c("level", "n_top", "n_tasks"), names(size))
   print(size[, shown, with = FALSE], row.names = FALSE, class = FALSE)
-  print_draws(x$settings$explore, x$bounds)
+  print_draws(x$settings$explore, x$draws)
   note_few_runs(x)
   invisible(x)
 }

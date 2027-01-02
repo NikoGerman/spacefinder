@@ -28,10 +28,10 @@ hyperparameter.
 }
 
 For \link{LearnerSubspaceDensity}, one row per top run, those with the largest weight
-first. The columns are \code{level}, \code{task} (the past task, only if the data have a task
-column), one per hyperparameter with the value on the original scale, and \code{weight},
-which sums to 1 for each level. If a hyperparameter has one of these names, the other
-column gets a \verb{_} at the end.
+first. The columns are \code{.level} (value of the \code{by} column, only if the task has one),
+\code{.task} (the past task, only if the data have a task column), one per hyperparameter
+with the value on the original scale, and \code{.weight}, which sums to 1 for each level. The
+dots keep them apart from hyperparameters.
 }
 \description{
 Returns the matrix \code{A} and the vector \code{b} that define each region, in the same

@@ -148,7 +148,8 @@ plot.TuneSubspace <- function(x, ...) {
 # "Box, top_frac 0.1, outliers 0.2": the label of the learner and the settings that vary
 combination_labels <- function(results) {
   labels <- results$learner
-  words <- c(top_frac = "top_frac", max_outlier_frac = "outliers", density = "density")
+  words <- c(top_frac = "top_frac", max_outlier_frac = "outliers", density = "density",
+    explore = "explore")
   for (column in names(words)) {
     value <- results[[column]]
     if (length(unique(value[!is.na(value)])) > 1) {

@@ -293,35 +293,36 @@ test_that("coef() lists the top runs with their weights", {
   data <- mixed_runs()
   learner <- trained(data)
   runs <- coef(learner)
-  expect_named(runs, c("task", "cost", "k", "n", "weight"))
+  expect_named(runs, c(".task", "cost", "k", "n", ".weight"))
   top <- as_task(data)$top(0.1)
   expect_identical(nrow(runs), nrow(top))
-  expect_equal(sum(runs$weight), 1)
+  expect_equal(sum(runs$.weight), 1)
   # every task counts the same, the best run of each the most
-  expect_equal(unname(c(tapply(runs$weight, runs$task, sum))), rep(1 / 3, 3))
+  expect_equal(unname(c(tapply(runs$.weight, runs$.task, sum))), rep(1 / 3, 3))
   for (name in unique(data$task)) {
     own <- data[data$task == name, ]
     best <- own[which.max(own$score), ]
-    heaviest <- runs[match(name, runs$task), ]
+    heaviest <- runs[match(name, runs$.task), ]
     expect_identical(c(heaviest$cost, heaviest$k, heaviest$n), c(best$cost, best$k, best$n))
   }
   expect_type(runs$k, "integer")
   expect_error(coef(learner, x = 1), "Unused argument: `x`")
   flat <- trained(flat_runs(), param_set = flat_space())
-  expect_named(coef(flat), c("task", "a", "b", "weight"))
+  expect_named(coef(flat), c(".task", "a", "b", ".weight"))
 
   data$kind <- rep(c("x", "y"), 120)
   runs <- coef(trained(data, by = "kind"))
-  expect_named(runs, c("level", "task", "cost", "k", "n", "weight"))
-  expect_equal(unname(c(tapply(runs$weight, runs$level, sum))), c(1, 1))
-  # no past tasks, and names that are taken
+  expect_named(runs, c(".level", ".task", "cost", "k", "n", ".weight"))
+  expect_identical(unique(runs$.level), c("x", "y"))
+  expect_equal(unname(c(tapply(runs$.weight, runs$.level, sum))), c(1, 1))
+  # no past tasks, and hyperparameters with similar names
   renamed <- flat_runs(3)
-  names(renamed)[1:3] <- c("weight", "task_", "b")
+  names(renamed)[1:3] <- c("weight", "task_", "level")
   renamed$task <- NULL
   one <- LearnerSubspaceDensity$new()$train(
-    as_task_subspace(renamed, "score", "maximize", flat_space(c("weight", "task_", "b")))
+    as_task_subspace(renamed, "score", "maximize", flat_space(c("weight", "task_", "level")))
   )
-  expect_named(coef(one), c("weight", "task_", "b", "weight_"))
+  expect_named(coef(one), c("weight", "task_", "level", ".weight"))
 })
 
 test_that("summary() and print() name the area that the draws prefer", {
@@ -331,13 +332,16 @@ test_that("summary() and print() name the area that the draws prefer", {
   expect_identical(s$size$n_top, nrow(coef(learner)))
   expect_identical(s$size$n_tasks, 3L)
   expect_identical(s$size$volume, 1)
-  expect_named(s$bounds, c("parameter", "lower", "upper"))
+  # the limits, as for all learners
+  expect_identical(s$bounds, learner$bounds)
+  expect_named(s$draws, c("parameter", "lower", "upper"))
+  expect_true(all(s$draws$lower > s$bounds$lower | s$draws$upper < s$bounds$upper))
   # the weighted quantiles agree with those of many draws without the even share
   only <- trained(explore = 0)
-  expect_equal(summary(only)$bounds, s$bounds)
+  expect_equal(summary(only)$draws, s$draws)
   drawn <- original(withr::with_seed(9, only$as_design(20000)))
   for (side in 1:2) {
-    limit <- s$bounds[[c("lower", "upper")[side]]]
+    limit <- s$draws[[c("lower", "upper")[side]]]
     q <- c(0.1, 0.9)[side]
     expect_equal(mean(drawn$cost <= limit[1]), q, tolerance = 0.05)
     for (j in 2:3) {
@@ -360,7 +364,13 @@ test_that("summary() and print() name the area that the draws prefer", {
   data$kind <- rep(c("x", "y"), 120)
   by <- trained(data, by = "kind")
   expect_named(summary(by)$size, c("level", "n_top", "n_tasks", "n_outliers", "outlier_weight", "volume"))
-  expect_identical(summary(by)$bounds$level, rep(c("x", "y"), each = 3))
+  expect_identical(summary(by)$bounds, by$bounds)
+  expect_identical(summary(by)$draws$level, rep(c("x", "y"), each = 3))
+  # without draws close to top runs there is nothing to show
+  even <- trained(explore = 1)
+  expect_null(summary(even)$draws)
+  expect_no_match(capture.output(print(even), print(summary(even))), "80%")
+  expect_null(summary(LearnerSubspaceBox$new()$train(as_task(mixed_runs())))$draws)
   expect_output(print(by), "level")
   expect_output(print(summary(by)), "level")
 })
@@ -414,15 +424,26 @@ test_that("held-out tasks are drawn with the density", {
   expect_identical(rows$volume, rep(1, 3))
   expect_identical(rows$n_inside, rep(60L, 3))
   held <- data[data$task == "t2", ]
-  density <- trained(data[data$task != "t2", ], param_set = flat_space())$predict(held)$density
+  # the density of the draws close to top runs, without the even share
+  close <- trained(data[data$task != "t2", ], explore = 0, param_set = flat_space())$predict(held)$density
+  weight <- 0.25 / 60 + 0.75 * close / sum(close)
+  expect_equal(sum(weight), 1)
   best <- max(held$score)
   expect_equal(rows$regret[2],
-    (best - sum(density * held$score) / sum(density)) / (best - stats::median(held$score)))
+    (best - sum(weight * held$score)) / (best - stats::median(held$score)))
   expect_true(all(rows$gain > 0))
   # even draws are the whole search space
   even <- resample_subspace(task, LearnerSubspaceDensity$new(explore = 1))$results
   expect_equal(even$gain, rep(0, 3))
   expect_output(print(res), "LearnerSubspaceDensity")
+  # with one half, it is the same as `top_runs` in a box that is the whole search space
+  box <- LearnerSubspaceBox$new(max_outlier_frac = 0, min_width = 1, density = "top_runs")
+  expect_equal(
+    resample_subspace(task, LearnerSubspaceDensity$new(explore = 0.5), n_evals = c(1, 5))$results,
+    resample_subspace(task, box, n_evals = c(1, 5))$results
+  )
+  # no run of the held-out task is close to a top run: all count the same
+  expect_identical(mix_weight(rep(0, 4), 0), rep(0.25, 4))
 })
 
 test_that("tune_subspace() compares the density with regions", {
@@ -446,10 +467,22 @@ test_that("tune_subspace() compares the density with regions", {
   # only the density: the settings it does not have are not named
   alone <- tune_subspace(task, LearnerSubspaceDensity$new(), max_outlier_frac = c(0, 0.1))
   expect_identical(nrow(alone$results), 1L)
-  expect_output(print(alone), "Best: Density with top_frac = 0.1 \\(mean")
+  expect_output(print(alone), "Best: Density with top_frac = 0.1 and explore = 0.25 \\(mean")
   expect_s3_class(alone$learner, "LearnerSubspaceDensity")
   expect_true(alone$learner$is_trained)
   expect_error(tune_subspace(task, LearnerSubspaceDensity$new(), top_frac = 2), "top_frac")
+  # wrong values are an error, although this learner does not use them
+  expect_error(tune_subspace(task, LearnerSubspaceDensity$new(), density = "even"), "top_runs")
+  expect_error(tune_subspace(task, LearnerSubspaceDensity$new(), max_outlier_frac = 0.9), "between 0 and 0.5")
+  # the share of even draws is part of the results
+  expect_identical(own$explore, c(0.25, 0.25))
+  expect_true(all(is.na(results$explore[results$learner == "Box"])))
+  several <- tune_subspace(task, list(LearnerSubspaceDensity$new(), LearnerSubspaceDensity$new(explore = 0.5)))
+  expect_setequal(several$results$explore, c(0.25, 0.5))
+  expect_output(print(several), "explore +mean_regret")
+  regions <- tune_subspace(task, LearnerSubspaceBox$new())
+  expect_identical(regions$results$explore, NA_real_)
+  expect_no_match(capture.output(print(regions)), "explore")
   skip_if_not_installed("ggplot2")
   for (type in c("gain", "coverage")) {
     expect_no_warning(ggplot2::ggplot_build(ggplot2::autoplot(tuned, type = type)))

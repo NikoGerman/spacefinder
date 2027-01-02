@@ -32,8 +32,8 @@
 #' very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 #'
 #' For [LearnerSubspaceDensity] there is no region. All runs of the held-out task can be
-#' picked, each with a probability proportional to the density, and `coverage` and `volume`
-#' are 1.
+#' picked: the share `explore` of the probability is spread evenly over them, and the rest
+#' follows the density close to past top runs. `coverage` and `volume` are 1.
 #'
 #' This assumes that the past runs were spread over the search space more or less
 #' at random, as with random search or a grid. Runs from Bayesian optimisation
@@ -66,7 +66,7 @@
 #'
 #' @param task ([TaskSubspace]) Past tuning runs with a task column and at least
 #'   two past tasks.
-#' @param learner ([LearnerSubspace]) A region learner, for example
+#' @param learner ([LearnerSubspace]) Any learner of this package, for example
 #'   [LearnerSubspaceBox]. It is copied and not changed.
 #' @param folds (`integer(1)` or `NULL`) With `NULL`, one task is left out at a
 #'   time. With a number between 2 and the number of tasks, the tasks are split
@@ -236,7 +236,8 @@ print.ResampleSubspace <- function(x, ...) {
 #'   * `results`, a `data.table` with one row per combination, best first:
 #'     `learner` (the name from `learners`), `shape` (`"box"`, `"ellipsoid"` or
 #'     `"parallelotope"`, as in [coef.LearnerSubspace], or `"density"`), `top_frac`,
-#'     `max_outlier_frac`, `density` (both `NA` for [LearnerSubspaceDensity]), `mean_regret`, `median_regret`,
+#'     `max_outlier_frac`, `density` (both `NA` for [LearnerSubspaceDensity]), `explore`
+#'     (`NA` for the other learners), `mean_regret`, `median_regret`,
 #'     `mean_regret_full` (mean regret in the whole search space), `median_gain`
 #'     with its 95% interval `gain_lower` and `gain_upper`, and mean `coverage`
 #'     and `volume`.
@@ -273,6 +274,13 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   checkmate::assert_numeric(max_outlier_frac, min.len = 1, any.missing = FALSE, null.ok = TRUE)
   checkmate::assert_character(density, min.len = 1, any.missing = FALSE, null.ok = TRUE)
   n_evals <- checkmate::assert_count(n_evals, positive = TRUE, coerce = TRUE)
+  # also if no learner has these settings
+  for (value in max_outlier_frac) {
+    check_common_settings(list(max_outlier_frac = value), "max_outlier_frac")
+  }
+  for (value in density) {
+    check_common_settings(list(density = value), character())
+  }
 
   # all settings are checked before the first training
   candidates <- list()
@@ -333,6 +341,7 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
       top_frac = fracs[i],
       max_outlier_frac = candidates[[i]]$max_outlier_frac,
       density = densities[i],
+      explore = if (is.null(models[[1]]$explore)) NA_real_ else models[[1]]$explore,
       overall[, c("mean_regret", "median_regret"), with = FALSE],
       mean_regret_full = overall$mean_regret_full,
       overall[, c("median_gain", "gain_lower", "gain_upper", "coverage", "volume"), with = FALSE]
@@ -379,7 +388,8 @@ print.TuneSubspace <- function(x, ...) {
     top_frac = format(x$best$top_frac),
     # a learner without region has neither
     max_outlier_frac = if (!is.na(x$best$max_outlier_frac)) format(x$best$max_outlier_frac),
-    density = if (drawn && !is.na(x$best$density)) paste0("\"", x$best$density, "\"")
+    density = if (drawn && !is.na(x$best$density)) paste0("\"", x$best$density, "\""),
+    explore = if (!is.na(x$best$explore)) format(x$best$explore)
   )
   best <- paste(names(best), "=", best)
   last <- length(best)
@@ -398,7 +408,7 @@ print.TuneSubspace <- function(x, ...) {
     sep = "\n"
   )
   shown <- c("learner", if (named) "shape", "top_frac", "max_outlier_frac",
-    if (drawn) "density", "mean_regret",
+    if (drawn) "density", if (!all(is.na(x$results$explore))) "explore", "mean_regret",
     if (!drawn) "median_regret", "volume")
   table <- x$results[seq_len(min(5, nrow(x$results))), shown, with = FALSE]
   print(table, row.names = FALSE, class = FALSE, digits = 2)
@@ -449,7 +459,7 @@ check_resample_task <- function(task) {
 check_learner <- function(learner) {
   if (!inherits(learner, "LearnerSubspace")) {
     stop(
-      "`learner` must be a region learner, such as `LearnerSubspaceBox$new()`, not ",
+      "`learner` must be a learner of this package, such as `LearnerSubspaceBox$new()`, not ",
       class(learner)[1], ".", call. = FALSE
     )
   }
@@ -570,9 +580,9 @@ evaluate_models <- function(prep, models, n_evals, top) {
       u <- prep$u[group$rows, , drop = FALSE]
       inside <- search_margin(region, u)$inside
       if (!is.null(model$explore) && any(inside)) {
-        weight <- model_density(model, level, u[inside, , drop = FALSE])
-        # possible only without even draws
-        if (sum(weight) == 0) weight <- NULL
+        weight <- mix_weight(
+          close_density(model, level, u[inside, , drop = FALSE]), model$explore
+        )
       } else if (!is.null(model$kernels) && any(inside)) {
         weight <- draw_weight(region, model$kernels[[level]], u[inside, , drop = FALSE])
       }

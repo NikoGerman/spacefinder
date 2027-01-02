@@ -19,7 +19,8 @@
 #' * Otherwise close to one of the top runs of the past tasks. The best runs of each task
 #'   are chosen most often, and all tasks count the same, unless you give weights, see
 #'   `$train()`. How close depends on how far the top runs are spread and on how many there
-#'   are. If they lie in two places far apart, the values between are drawn often, too.
+#'   are. If they lie in two places far apart, the values between are drawn more often than
+#'   other poor places.
 #'
 #' This is the same as `density = "top_runs"` of the other learners, but with the whole
 #' search space instead of a region, and without leaving out any top run.
@@ -138,7 +139,7 @@ LearnerSubspaceDensity <- R6::R6Class("LearnerSubspaceDensity",
         # the heaviest first, and then in an order that does not depend on the rows
         keys <- lapply(model$spec$ids, function(id) runs[[id]])
         if (!is.null(task$task_col)) {
-          data.table::set(runs, j = ".task", value = as.character(data[[task$task_col]])[rows])
+          data.table::set(runs, j = ".task", value = as_names(data[[task$task_col]])[rows])
           keys <- c(list(runs$.task), keys)
         }
         weight <- weights[[i]] / sum(weights[[i]])
@@ -158,8 +159,12 @@ density_learner_settings <- function() {
   )
 }
 
-# The table `$bounds` of summary(): the middle 80% of the draws close to top runs
+# The table `$draws` of summary(): the middle 80% of the draws close to top runs. NULL if
+# there are no such draws.
 density_range <- function(model) {
+  if (model$explore == 1) {
+    return(NULL)
+  }
   tables <- lapply(model$kernels, function(kernel) {
     u <- kernel_range(kernel)
     limits <- vapply(unit_to_original(u, model$spec), as.double, numeric(2))
@@ -179,9 +184,9 @@ describe_tasks <- function(task) {
   if (n > 0) paste0(" of ", n, if (n == 1) " past task" else " past tasks")
 }
 
-# `bounds` is the result of `density_range()`
-print_draws <- function(explore, bounds) {
-  if (explore == 1) {
+# `range` is the result of `density_range()`
+print_draws <- function(explore, range) {
+  if (is.null(range)) {
     cat("* Draws: all even over the whole search space, so the past runs have no effect\n")
     return(invisible())
   }
@@ -190,9 +195,9 @@ print_draws <- function(explore, bounds) {
     format(100 * (1 - explore), digits = 3), "% close to top runs\n",
     "* Middle 80% of the draws close to top runs:\n", sep = ""
   )
-  bounds <- data.table::copy(bounds)
+  range <- data.table::copy(range)
   for (side in c("lower", "upper")) {
-    data.table::set(bounds, j = side, value = vapply(bounds[[side]], format, "", digits = 3))
+    data.table::set(range, j = side, value = vapply(range[[side]], format, "", digits = 3))
   }
-  print(bounds, row.names = FALSE, class = FALSE)
+  print(range, row.names = FALSE, class = FALSE)
 }

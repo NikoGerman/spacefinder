@@ -35,7 +35,7 @@ TaskSubspace <- R6::R6Class("TaskSubspace",
     #' @param data (`data.frame` or `data.table`) One row per evaluated
     #'   configuration and one column per hyperparameter in `param_set`, on the
     #'   original scale (not logged). Further columns are kept. It must have at
-    #'   least one row and no column named `.weight` or `.row`.
+    #'   least one row and no column named `.weight`, `.row`, `.task` or `.level`.
     #' @param target (`character(1)`) Numeric column with the performance of each
     #'   configuration. All values must be finite, so remove failed runs first.
     #' @param direction (`character(1)`) `"maximize"` or `"minimize"`. There is
@@ -61,7 +61,7 @@ TaskSubspace <- R6::R6Class("TaskSubspace",
       if (anyDuplicated(names(data))) {
         stop("`data` has duplicated column names. Rename them.", call. = FALSE)
       }
-      reserved <- intersect(c(".weight", ".row"), names(data))
+      reserved <- intersect(c(".weight", ".row", ".task", ".level"), names(data))
       if (length(reserved) > 0) {
         stop(
           "`data` has column(s) ", quote_names(reserved), ". ",
@@ -283,8 +283,13 @@ group_names <- function(x) {
   if (is.factor(x)) {
     levels(droplevels(x))
   } else {
-    as.character(sort(unique(x), method = "radix"))
+    as_names(sort(unique(x), method = "radix"))
   }
+}
+
+# as.character() would turn the number 100000 into "1e+05"
+as_names <- function(x) {
+  if (is.numeric(x)) format(x, scientific = FALSE, trim = TRUE, digits = 15) else as.character(x)
 }
 
 # position of each row's group in group_names(), or all 1 without a column
@@ -292,7 +297,7 @@ group_codes <- function(data, column) {
   if (is.null(column)) {
     rep(1L, nrow(data))
   } else {
-    match(as.character(data[[column]]), group_names(data[[column]]))
+    match(as_names(data[[column]]), group_names(data[[column]]))
   }
 }
 

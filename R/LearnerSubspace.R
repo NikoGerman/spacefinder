@@ -232,8 +232,9 @@
 #' `$as_search_space()` can be stored and used without spacefinder.
 #'
 #' A saved learner also contains past data: the rows of `$outliers` with all
-#' columns, the positions of all top runs and, if given, the weights of the past tasks. A
-#' [LearnerSubspaceDensity] also holds the names of the past tasks. A sampler with the
+#' columns, and the positions of all top runs. A learner of any kind that was trained with
+#' `weights` holds the names of all past tasks, and a [LearnerSubspaceDensity] always holds
+#' those of the tasks it uses. A sampler with the
 #' density `"top_runs"` contains the positions of the top runs in the region, and the
 #' results of [resample_subspace()] and [tune_subspace()] the names of all tasks.
 #' Share the search space instead if the data are confidential.
@@ -568,8 +569,10 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     },
     #' @field outliers (`data.table`) The good configurations that the region
     #'   leaves out: all columns of the data, their row number `.row` in the
-    #'   data and their `.weight` (see the method `$top()` of [TaskSubspace]). No
-    #'   rows if there are none. Read-only.
+    #'   data and their `.weight`. The weights of all top runs sum to 1 for each level.
+    #'   Without `weights` in `$train()` they are those of the method `$top()` of
+    #'   [TaskSubspace], in which every past task counts the same; with them, each task
+    #'   counts with its weight. No rows if there are none. Read-only.
     outliers = function(value) {
       if (!missing(value)) stop_read_only("outliers", "Use `$train(task)`.")
       data.table::copy(private$.trained()$outliers)

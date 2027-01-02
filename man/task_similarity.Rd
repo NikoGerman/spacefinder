@@ -4,7 +4,7 @@
 \alias{task_similarity}
 \title{Find past tasks that are like the new one}
 \usage{
-task_similarity(task, new_runs)
+task_similarity(task, new_runs, level = NULL)
 }
 \arguments{
 \item{task}{(\link{TaskSubspace}) Past tuning runs with a task column.}
@@ -20,6 +20,9 @@ measure may have another name and direction, because only the order of the tries
 counts. With several measures, the one named like the target of \code{task} is used.
 Failed evaluations are left out.
 }}
+
+\item{level}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) The value of the \code{by} column that
+all tries belong to, if \code{new_runs} does not have this column. Otherwise leave it out.}
 }
 \value{
 A \code{data.table} with one row per past task and the columns \code{task}, \code{agreement}
@@ -53,14 +56,19 @@ the opposite order.
 \item \code{weight} is \code{exp(n * (agreement - max(agreement)))} with the number \code{n} of first tries.
 The best task has the weight 1. With few tries the weights are similar, and with more
 of them, the similar tasks stand out.
+\item Tries with equal results say nothing about the order. So if only \code{k} of the pairs can be
+used, \code{n} is \code{(1 + sqrt(1 + 8 * k)) / 2}. This is the number of tries that have \code{k}
+pairs, and equals the number of your tries if all pairs can be used.
 }
 
-The order of 2 or 3 tries says little, whatever the weights are. With fewer than 5, a
-message says so.
+The order of 2 or 3 tries says little, whatever the weights are. If there are fewer pairs
+than 5 different tries have, which is 10, a message says so.
 
 If the task has a \code{by} column, only tries with the same value of it are compared, with
 the runs of the past task that have this value, too. If a past task has no such runs,
-these pairs count as ties.
+these pairs count as ties. If you tuned for one value only, for example with
+\verb{$as_search_space(level = "a")}, the tries have no such column. Then say with \code{level} which
+value it was.
 
 The weights only say which past tasks are the most similar. If none of them is like the
 new data set, one of them still has the weight 1. So look at \code{agreement}, too.

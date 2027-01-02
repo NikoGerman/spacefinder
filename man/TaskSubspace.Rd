@@ -99,7 +99,7 @@ ordered like \code{task_names}, or \code{NULL} without \code{by}. Read-only.}
       \item{\code{data}}{(\code{data.frame} or \code{data.table}) One row per evaluated
 configuration and one column per hyperparameter in \code{param_set}, on the
 original scale (not logged). Further columns are kept. It must have at
-least one row and no column named \code{.weight} or \code{.row}.}
+least one row and no column named \code{.weight}, \code{.row}, \code{.task} or \code{.level}.}
       \item{\code{target}}{(\code{character(1)}) Numeric column with the performance of each
 configuration. All values must be finite, so remove failed runs first.}
       \item{\code{direction}}{(\code{character(1)}) \code{"maximize"} or \code{"minimize"}. There is

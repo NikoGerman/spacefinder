@@ -27,13 +27,18 @@
 #' * `weight` is `exp(n * (agreement - max(agreement)))` with the number `n` of first tries.
 #'   The best task has the weight 1. With few tries the weights are similar, and with more
 #'   of them, the similar tasks stand out.
+#' * Tries with equal results say nothing about the order. So if only `k` of the pairs can be
+#'   used, `n` is `(1 + sqrt(1 + 8 * k)) / 2`. This is the number of tries that have `k`
+#'   pairs, and equals the number of your tries if all pairs can be used.
 #'
-#' The order of 2 or 3 tries says little, whatever the weights are. With fewer than 5, a
-#' message says so.
+#' The order of 2 or 3 tries says little, whatever the weights are. If there are fewer pairs
+#' than 5 different tries have, which is 10, a message says so.
 #'
 #' If the task has a `by` column, only tries with the same value of it are compared, with
 #' the runs of the past task that have this value, too. If a past task has no such runs,
-#' these pairs count as ties.
+#' these pairs count as ties. If you tuned for one value only, for example with
+#' `$as_search_space(level = "a")`, the tries have no such column. Then say with `level` which
+#' value it was.
 #'
 #' The weights only say which past tasks are the most similar. If none of them is like the
 #' new data set, one of them still has the weight 1. So look at `agreement`, too.
@@ -48,6 +53,8 @@
 #'     measure may have another name and direction, because only the order of the tries
 #'     counts. With several measures, the one named like the target of `task` is used.
 #'     Failed evaluations are left out.
+#' @param level (`character(1)`, `logical(1)` or `NULL`) The value of the `by` column that
+#'   all tries belong to, if `new_runs` does not have this column. Otherwise leave it out.
 #' @return A `data.table` with one row per past task and the columns `task`, `agreement`
 #'   (from 0 to 1) and `weight` (the largest is 1).
 #' @seealso The method `$train()` and the section "Weights for past tasks" of
@@ -73,7 +80,7 @@
 #' learner$train(task, weights = similar)
 #' learner
 #' learner$as_design(5)
-task_similarity <- function(task, new_runs) {
+task_similarity <- function(task, new_runs, level = NULL) {
   if (!inherits(task, "TaskSubspace")) {
     stop(
       "`task` must be a TaskSubspace, not ", class(task)[1], ". ",
@@ -86,12 +93,13 @@ task_similarity <- function(task, new_runs) {
       "Set `task_col` in `as_task_subspace()`.", call. = FALSE
     )
   }
-  new <- scaled_runs(import_new_runs(task, new_runs))
+  new <- import_new_runs(task, new_runs, level)
   n <- length(new$score)
   # only pairs with the same value of `by` and with different results
   pairs <- utils::combn(max(n, 2), 2)
   pairs <- pairs[, new$level[pairs[1, ]] == new$level[pairs[2, ]], drop = FALSE]
-  order <- pair_order(new$score, pairs, 1e-12 * max(abs(new$score)))
+  size <- abs(new$score)
+  order <- pair_order(new$score, pairs, 1e-12 * pmax(size[pairs[1, ]], size[pairs[2, ]]))
   used <- !is.na(order) & order != 0
   if (!any(used)) {
     stop(
@@ -101,10 +109,15 @@ task_similarity <- function(task, new_runs) {
       call. = FALSE
     )
   }
-  if (n < 5) {
+  # pairs that cannot be compared carry no information: the number of tries that would give
+  # as many pairs, which is `n` if all can be used
+  n_used <- (1 + sqrt(1 + 8 * sum(used))) / 2
+  if (round(n_used) < 5) {
     message(
-      "Only ", n, " first tries: too few to tell well which past tasks are similar. Better use 5 ",
-      "or more."
+      "Too few first tries to tell well which past tasks are similar: only ", sum(used),
+      if (sum(used) == 1) " pair" else " pairs", " of them can be compared. Better use 5 or ",
+      "more tries with different results",
+      if (!is.null(task$by)) paste0(" for each value of '", task$by, "'"), "."
     )
   }
   pairs <- pairs[, used, drop = FALSE]
@@ -128,20 +141,21 @@ task_similarity <- function(task, new_runs) {
     mean(order * pair_order(predicted, pairs, 1e-12)) / 2 + 0.5
   }, numeric(1))
   data.table::data.table(
-    task = names, agreement = agreement, weight = exp(n * (agreement - max(agreement)))
+    task = names, agreement = agreement, weight = exp(n_used * (agreement - max(agreement)))
   )
 }
 
-# The first tries as a TaskSubspace with the hyperparameters and the `by` column of `task`
-import_new_runs <- function(task, new_runs) {
+# The first tries as scaled_runs() returns them
+import_new_runs <- function(task, new_runs, level) {
   param_set <- task$param_set
   if (is.data.frame(new_runs)) {
-    wanted <- c(param_set$ids(), task$target, task$by)
+    by <- new_runs_by(task, task$by %in% names(new_runs), level)
+    wanted <- c(param_set$ids(), task$target, by)
     absent <- setdiff(wanted, names(new_runs))
     if (length(absent) > 0) {
       stop(
         "Missing column(s) in `new_runs`: ", quote_names(absent), ". It needs the ",
-        "hyperparameters, the performance and the `by` column with the names used in `task`.",
+        "hyperparameters and the performance with the names used in `task`.",
         call. = FALSE
       )
     }
@@ -149,7 +163,8 @@ import_new_runs <- function(task, new_runs) {
     if (nrow(new_runs) == 0) {
       stop("`new_runs` needs at least 2 runs with different results, but has none.", call. = FALSE)
     }
-    return(TaskSubspace$new(new_runs, task$target, task$direction, param_set, by = task$by))
+    new <- TaskSubspace$new(new_runs, task$target, task$direction, param_set, by = by)
+    return(with_level(scaled_runs(new), level))
   }
   if (!inherits(new_runs, c("Archive", "OptimInstance", "AutoTuner"))) {
     stop(
@@ -167,7 +182,48 @@ import_new_runs <- function(task, new_runs) {
     )
   }
   target <- if (length(targets) > 1) task$target else targets
-  import_archives(list(archive), NULL, target, NULL, param_set, task$by)
+  by <- new_runs_by(task, task$by %in% archive$search_space$ids(), level)
+  with_level(scaled_runs(import_archives(list(archive), NULL, target, NULL, param_set, by)), level)
+}
+
+# The `by` column of the first tries, or NULL if `level` tells its value. `has_column`: do
+# the tries have it? Empty if the task has none.
+new_runs_by <- function(task, has_column, level) {
+  by <- task$by
+  if (is.null(by)) {
+    if (!is.null(level)) {
+      stop("`level` cannot be used, because `task` has no `by` column. Leave it out.", call. = FALSE)
+    }
+    return(NULL)
+  }
+  if (is.null(level)) {
+    if (!has_column) {
+      stop(
+        "`new_runs` does not say which value of '", by, "' was used. Set `level` if it was the ",
+        "same one for all tries: ", quote_names(task$levels), ". Otherwise add the column '", by,
+        "'.", call. = FALSE
+      )
+    }
+    return(by)
+  }
+  if (has_column) {
+    stop(
+      "`new_runs` already has the value of '", by, "' for each run. Leave `level` out.",
+      call. = FALSE
+    )
+  }
+  if (length(level) != 1 || !as.character(level) %in% task$levels) {
+    stop(
+      "`level` must be one value of '", by, "' that occurs in `task`: ", quote_names(task$levels),
+      ".", call. = FALSE
+    )
+  }
+  NULL
+}
+
+with_level <- function(runs, level) {
+  if (!is.null(level)) runs$level[] <- as.character(level)
+  runs
 }
 
 # Positions, results (higher is better) and the value of `by` ("" without) of all runs
@@ -234,7 +290,7 @@ check_task_weights <- function(weights, task) {
         "'weight', as `task_similarity()` returns them.", call. = FALSE
       )
     }
-    given <- as.character(weights[["task"]])
+    given <- as_names(weights[["task"]])
     value <- weights[["weight"]]
   } else {
     given <- names(weights)

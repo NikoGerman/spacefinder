@@ -54,7 +54,8 @@ A \code{TuneSubspace} object, a list with
 \item \code{results}, a \code{data.table} with one row per combination, best first:
 \code{learner} (the name from \code{learners}), \code{shape} (\code{"box"}, \code{"ellipsoid"} or
 \code{"parallelotope"}, as in \link{coef.LearnerSubspace}, or \code{"density"}), \code{top_frac},
-\code{max_outlier_frac}, \code{density} (both \code{NA} for \link{LearnerSubspaceDensity}), \code{mean_regret}, \code{median_regret},
+\code{max_outlier_frac}, \code{density} (both \code{NA} for \link{LearnerSubspaceDensity}), \code{explore}
+(\code{NA} for the other learners), \code{mean_regret}, \code{median_regret},
 \code{mean_regret_full} (mean regret in the whole search space), \code{median_gain}
 with its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{coverage}
 and \code{volume}.

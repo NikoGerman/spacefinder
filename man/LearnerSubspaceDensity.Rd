@@ -20,7 +20,8 @@ Each configuration is drawn in one of two ways:
 \item Otherwise close to one of the top runs of the past tasks. The best runs of each task
 are chosen most often, and all tasks count the same, unless you give weights, see
 \verb{$train()}. How close depends on how far the top runs are spread and on how many there
-are. If they lie in two places far apart, the values between are drawn often, too.
+are. If they lie in two places far apart, the values between are drawn more often than
+other poor places.
 }
 
 This is the same as \code{density = "top_runs"} of the other learners, but with the whole

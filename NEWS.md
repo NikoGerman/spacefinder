@@ -26,9 +26,14 @@ Start of a rewrite towards 1.0.0.
 * `LearnerSubspaceDensity` keeps the whole search space, but draws most configurations close
   to past top runs. The setting `explore` is the share of even draws.
 * `task_similarity()` compares a few first tries on a new data set with the past tasks and
-  gives each of them a weight.
+  gives each of them a weight. With `level`, the tries can come from a search for one value
+  of the `by` column.
 * `$train()` of all learners takes `weights` for the past tasks, from `task_similarity()` or
   from your own knowledge.
+
+* `summary()` of a `LearnerSubspaceDensity` shows in the table `draws` where the draws
+  concentrate. `tune_subspace()` has a column `explore` for it.
+* Column names `.task` and `.level` are reserved, like `.weight` and `.row`.
 
 ## New features
 

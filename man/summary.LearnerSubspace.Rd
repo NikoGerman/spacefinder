@@ -39,7 +39,9 @@ was trained with weights for past tasks.
 
 For \link{LearnerSubspaceDensity} the list is the same, with these differences: \code{size} has a
 further column \code{n_tasks} (past tasks with top runs), nothing is left out and \code{volume} is
-1, \code{bounds} is the range described above, and \code{relations} has no rows.
+1, and \code{relations} has no rows. There is one more table, \code{draws}, with the columns
+\code{level}, \code{parameter}, \code{lower} and \code{upper}: the range described above. With
+\code{explore = 1} there is none.
 
 The column \code{level} holds the value of the \code{by} column. It is absent in all
 tables if the task has none.
@@ -56,10 +58,11 @@ with \code{logscale = TRUE}. A negative value means: if the first is higher, goo
 values of the second are lower. A box cannot express this, so it has no
 correlations.
 
-For \link{LearnerSubspaceDensity}, \code{bounds} is not a limit, because everything can be drawn. It
-holds the range of each hyperparameter with the middle 80\% of the draws that are close to
-top runs: 10\% of them lie below and 10\% above it. The even draws (setting \code{explore}) come
-on top and are not included.
+\link{LearnerSubspaceDensity} rules nothing out, so \code{bounds} are the limits of the search
+space. The table \code{draws} shows where the draws concentrate: the range of each
+hyperparameter with the middle 80\% of the draws that are close to top runs. 10\% of them
+lie below and 10\% above it. The even draws (setting \code{explore}) come on top and are not
+included.
 }
 \examples{
 task <- as_task_subspace(

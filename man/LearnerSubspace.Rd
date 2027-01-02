@@ -236,8 +236,9 @@ still run its old code. So keep the data or the task. A search space from
 \verb{$as_search_space()} can be stored and used without spacefinder.
 
 A saved learner also contains past data: the rows of \verb{$outliers} with all
-columns, the positions of all top runs and, if given, the weights of the past tasks. A
-\link{LearnerSubspaceDensity} also holds the names of the past tasks. A sampler with the
+columns, and the positions of all top runs. A learner of any kind that was trained with
+\code{weights} holds the names of all past tasks, and a \link{LearnerSubspaceDensity} always holds
+those of the tasks it uses. A sampler with the
 density \code{"top_runs"} contains the positions of the top runs in the region, and the
 results of \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} the names of all tasks.
 Share the search space instead if the data are confidential.
@@ -295,8 +296,10 @@ Read-only.}
 
     \item{\code{outliers}}{(\code{data.table}) The good configurations that the region
 leaves out: all columns of the data, their row number \code{.row} in the
-data and their \code{.weight} (see the method \verb{$top()} of \link{TaskSubspace}). No
-rows if there are none. Read-only.}
+data and their \code{.weight}. The weights of all top runs sum to 1 for each level.
+Without \code{weights} in \verb{$train()} they are those of the method \verb{$top()} of
+\link{TaskSubspace}, in which every past task counts the same; with them, each task
+counts with its weight. No rows if there are none. Read-only.}
   }
   \if{html}{\out{</div>}}
 }
