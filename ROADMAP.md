@@ -149,6 +149,9 @@ tune_subspace(task, learners)           # choose shape and settings from it
 5. **Densities for every shape (`density = "top_runs"`).** Half of the configurations are drawn evenly from the region, the other half close to past top configurations. That half is a kernel density in `z`, with a normal distribution cut off at -1 and 1 on every axis, restricted to the region and the bounds. Each top configuration weighs its task weight times `log(m + 0.5) - log(rank)`, with its rank among the `m` top configurations of its task. The old code used all configurations in the region, weighted by the raw measure, which fails for negative or minimised measures. The first plan was a Beta distribution per axis; the studies `data-raw/density_study.R` and `data-raw/density_check.R` compare both. Only `$as_sampler()` and `$as_design()` can use a density, because with a search space the tuner decides where to search.
 6. **Warm starts (`$as_design(n)`).** The `design_points` tuner evaluated sampler output directly in a test.
 
+7. **Weighted instead of bounded (`LearnerSubspaceDensity`, added on 2 January 2027).** No region: every configuration of the search space stays possible, but 75% of the draws follow a kernel density around the top runs (as in point 5, over the whole space), and the share `explore` = 25% is even. Idea as in piBO (Hvarfner et al. 2022) and PriorBand (Mallik et al. 2023). See "Weighted draws and similar tasks" in section 6.
+8. **Similar tasks count more (`task_similarity()` and `$train(task, weights = )`, same day).** The first tries on a new data set show which past tasks behave alike. Weight of a past task: `exp(n * (C - max(C)))`, where `n` is the number of first tries and `C` the share of pairs of first tries that the past task puts in the right order (ties count half). Predictions for a past task are a Gaussian smooth of the ranks of its runs in `u`, with width `0.3 * m^(-1 / (p + 4))` for `m` runs. Users can also give their own weights.
+
 ### Defaults that follow from real data
 
 - **Outliers must be allowed by default.** With hard constraints, one unusual task is enough to blow up the region: the top 10% of the SVM runs over 28 data sets span 98% of the search space (top 5%: 71%).
@@ -158,7 +161,6 @@ tune_subspace(task, learners)           # choose shape and settings from it
 ### After 1.0
 
 - **Unions of regions** for several separate peaks (RMSprop above). Most useful next step.
-- **Task similarity:** weight past tasks by resemblance to the new one, in the direction of Li et al. (2022).
 - More than one categorical hyperparameter, and conditional parameters.
 - A tuner that widens the region if the best points sit on its edge.
 
