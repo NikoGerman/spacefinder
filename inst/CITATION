@@ -1,0 +1,26 @@
+year <- sub("-.*", "", meta$Date)
+if (!length(year)) year <- format(Sys.Date(), "%Y")
+
+bibentry(
+  "Manual",
+  header = "To cite the package, use:",
+  title = "spacefinder: Learn Hyperparameter Search Regions from Past Tuning Runs",
+  author = person("Nikolai", "German", comment = c(ORCID = "0009-0001-7394-8367")),
+  year = year,
+  note = paste("R package version", meta$Version),
+  url = "https://github.com/NikoGerman/spacefinder"
+)
+
+bibentry(
+  "InProceedings",
+  header = "The approach follows:",
+  title = "Learning search spaces for {Bayesian} optimization: Another view of hyperparameter transfer learning",
+  author = c(
+    person("Valerio", "Perrone"), person("Huibin", "Shen"), person("Matthias", "Seeger"),
+    person(c("C\u00e9dric"), "Archambeau"), person("Rodolphe", "Jenatton")
+  ),
+  booktitle = "Advances in Neural Information Processing Systems",
+  volume = "32",
+  year = "2019",
+  url = "https://arxiv.org/abs/1909.12552"
+)

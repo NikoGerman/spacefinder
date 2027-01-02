@@ -1,0 +1,288 @@
+---
+title: "How it works"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+spacefinder looks at where good configurations were on past tasks, and draws a shape
+around them. This page shows each step with real output from the package. The idea
+follows Perrone et al. (2019).
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+library(ggplot2)
+
+space <- ps(cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+```
+
+The runs in `svm_runs` are real runs of a support vector machine with two
+hyperparameters, on 28 data sets (the **tasks**).
+
+```{r, include = FALSE}
+theme_set(theme_minimal(base_size = 11) +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+    panel.grid.minor = element_blank(), panel.grid.major = element_line(colour = "#e6e6e6"),
+    text = element_text(colour = "#333333"), legend.position = "bottom"))
+```
+
+## Step 1: put every hyperparameter on a scale from 0 to 1
+
+`cost` runs from 0.001 to 1000. Another hyperparameter may run from 1 to 30. To compare
+them, each one is rescaled: 0 is its lower limit and 1 its upper limit. Log-scale
+hyperparameters are logged first, so that each factor of 10 takes the same room.
+
+```{r}
+cost <- c(2^-10, 1, 32, 2^10)
+data.frame(cost, position = (log2(cost) - log2(2^-10)) / (log2(2^10) - log2(2^-10)))
+```
+
+All later steps happen on this scale. So it does not matter whether you give a time in
+seconds or in milliseconds: the positions are the same, and so is the region.
+
+## Step 2: keep the best runs of each task
+
+AUC values cannot be compared across data sets: 0.8 may be excellent on one and poor on
+another. So the best runs are chosen **within each task**. By default the best 10%
+(`top_frac = 0.1`).
+
+```{r}
+top <- past$top(0.1)
+per_task <- top[, .(runs = .N, total_weight = sum(.weight)), by = task]
+head(per_task, 4)
+```
+
+Each run gets a **weight**. The weights of every task add up to the same total. A data
+set with many runs does not count more than one with few.
+
+```{r, fig.alt = "gamma against cost on log scales. Grey points are all runs, spread evenly over the square. Blue points are the top 10 percent of each data set; most lie where cost is high and gamma is low, some are scattered elsewhere."}
+ggplot(svm_runs, aes(cost, gamma)) +
+  geom_point(colour = "#9a9a9a", size = 0.4, alpha = 0.4) +
+  geom_point(data = top, colour = "#257de0", size = 0.8, alpha = 0.7) +
+  scale_x_log10() + scale_y_log10()
+```
+
+Grey: all runs. Blue: the best 10% of each task.
+
+## Step 3: draw the smallest shape around these points
+
+There are three shapes. To see the difference, we use **simulated** data with a good
+area that we know: a narrow diagonal oval (`"SGD"` in `benchmark_data`).
+
+```{r}
+sgd <- benchmark_data[benchmark_data$optimizer == "SGD", ]
+sgd_past <- as_task_subspace(sgd, target = "auc", direction = "maximize",
+  param_set = ps(learning_rate = p_dbl(1e-5, 1, logscale = TRUE), max_depth = p_int(1, 20)),
+  task_col = "task")
+shapes <- list(
+  Box = LearnerSubspaceBox$new(),
+  Parallelotope = LearnerSubspaceParallelotope$new(),
+  Ellipsoid = LearnerSubspaceEllipsoid$new())
+for (learner in shapes) learner$train(sgd_past)
+sapply(shapes, function(l) unname(l$volume))
+```
+
+* A **box** is one range per hyperparameter.
+* A **parallelotope** is a box that may be tilted and slanted.
+* An **ellipsoid** is an oval that may be tilted.
+
+The **volume** is the share of the search space that the shape covers. Each learner
+looks for a small shape that still contains the points. A smaller shape means less to
+search.
+
+```{r, fig.height = 3.3, fig.alt = "Box around diagonal points: a large upright rectangle with much empty space in two corners."}
+plot(shapes$Box)
+```
+
+```{r, fig.height = 3.3, fig.alt = "Parallelotope around the same points: a narrow slanted four-sided shape along the diagonal."}
+plot(shapes$Parallelotope)
+```
+
+```{r, fig.height = 3.3, fig.alt = "Ellipsoid around the same points: a narrow oval along the diagonal."}
+plot(shapes$Ellipsoid)
+```
+
+On real data with two hyperparameters, the three shapes did about equally well. A
+smaller volume on simulated data is not proof of better tuning.
+
+## Step 4: leave out unusual runs
+
+A few good runs turn up in odd places, by luck or because one task is unusual. A shape
+that must contain all of them gets very large. `max_outlier_frac` says which share of
+the weight may be left out. Here 0, 0.1 (the default) and 0.3:
+
+```{r}
+fits <- lapply(c(0, 0.1, 0.3), function(limit)
+  LearnerSubspaceEllipsoid$new(max_outlier_frac = limit)$train(past))
+data.frame(max_outlier_frac = c(0, 0.1, 0.3),
+  volume = sapply(fits, function(l) unname(l$volume)),
+  runs_left_out = sapply(fits, function(l) nrow(l$outliers)))
+```
+
+```{r, fig.height = 3.6, fig.alt = "Limit 0: a very large shape that covers almost the whole square and contains every point."}
+plot(fits[[1]])
+```
+
+```{r, fig.height = 3.6, fig.alt = "Limit 0.1: a smaller oval; orange points outside it are the runs left out."}
+plot(fits[[2]])
+```
+
+```{r, fig.height = 3.6, fig.alt = "Limit 0.3: a much smaller oval with many orange points outside."}
+plot(fits[[3]])
+```
+
+The package searches for the runs to leave out step by step. It often finds a good
+choice, but it cannot promise the best one.
+
+## Step 5: integers get a cell each
+
+An integer such as `max_depth` is turned into a position too. Each whole number owns an
+equal slice (a **cell**) of the range from 0 to 1 and sits in its middle. So the first
+and last numbers have the same room as the others.
+
+```{r, fig.height = 1.8, fig.alt = "A line from 0 to 1 cut into five equal cells by grey ticks, with one blue point for each integer 1 to 5 in the middle of its cell."}
+k <- 1:5
+cells <- data.frame(k = k, position = (k - 1 + 0.5) / 5)
+ggplot(cells, aes(position, 0)) +
+  annotate("segment", x = 0, xend = 1, y = 0, yend = 0, colour = "#9a9a9a") +
+  annotate("point", x = 0:5 / 5, y = 0, shape = "|", size = 6, colour = "#9a9a9a") +
+  geom_point(colour = "#257de0", size = 3) +
+  geom_text(aes(label = k), vjust = -1.2, colour = "#333333") +
+  scale_x_continuous(breaks = 0:5 / 5, limits = c(0, 1)) +
+  labs(x = "Position", y = NULL) +
+  theme(axis.text.y = element_blank(), panel.grid.major.y = element_blank())
+```
+
+While learning, positions are continuous. Rounding to an integer happens only at the
+very end. On a log scale the cells have unequal widths.
+
+## Step 6: turn the region into a search space
+
+Tuners can only search simple ranges. For a tilted shape, the tuner gets a square with
+the coordinates `z1` and `z2`, from -1 to 1. A fixed formula moves every point of the
+square into the oval.
+
+```{r}
+region <- fits[[2]]$as_search_space()
+grid <- generate_design_grid(region, resolution = 11)
+mapped <- rbindlist(grid$transpose())
+```
+
+```{r, fig.alt = "Two panels. Left: a regular 11 by 11 grid of blue points in a square from -1 to 1. Right: the same points moved into a tilted oval in cost and gamma on log scales."}
+both <- rbind(
+  data.table(panel = "1. what the tuner sees (z1, z2)", x = grid$data$z1, y = grid$data$z2),
+  data.table(panel = "2. what the model gets (log10 cost, log10 gamma)",
+    x = log10(mapped$cost), y = log10(mapped$gamma)))
+ggplot(both, aes(x, y)) + geom_point(colour = "#257de0", size = 1) +
+  facet_wrap(~panel, scales = "free") + labs(x = "First coordinate", y = "Second coordinate")
+```
+
+For a box none of this is needed: its search space is just narrower ranges.
+
+## Step 7: draw near past good runs (optional)
+
+With `density = "top_runs"`, each draw is, with equal chance, either even over the
+region, or close to one of the past top runs inside it. The best run of a task is
+chosen most often. "Close" means: a small bell-shaped spread around that run.
+
+```{r}
+near <- LearnerSubspaceEllipsoid$new(density = "top_runs")$train(past)
+draws <- rbindlist(near$as_design(1000)$transpose()) # on the original scale
+```
+
+```{r, fig.alt = "gamma against cost on log scales: 1000 blue draws inside the oval, denser towards high cost and low gamma."}
+ggplot(draws, aes(cost, gamma)) + geom_point(colour = "#257de0", size = 0.6, alpha = 0.6) +
+  scale_x_log10() + scale_y_log10()
+```
+
+## Step 8: check on tasks that were left out
+
+Does the region help on a *new* task? To find out, one past task is hidden, the region
+is learned from the others, and the hidden task is looked up. Here `kc1` is hidden:
+
+```{r}
+others <- as_task_subspace(svm_runs[svm_runs$task != "kc1", ], target = "auc",
+  direction = "maximize", param_set = space, task_col = "task")
+without <- LearnerSubspaceEllipsoid$new()$train(others)
+hidden <- as.data.table(svm_runs)[task == "kc1"]
+hidden[, inside := without$predict(hidden)$inside]
+best <- hidden[order(-auc)][seq_len(ceiling(0.1 * .N))]
+c(best_runs = nrow(best), inside_region = sum(best$inside))
+```
+
+```{r, fig.alt = "Runs of the data set kc1 as cost against gamma on log scales. Grey points are all runs, blue points are runs inside the learned region, orange points are its best 10 percent, which lie mostly outside the blue area."}
+ggplot(hidden, aes(cost, gamma)) +
+  geom_point(aes(colour = inside), size = 1.2) +
+  geom_point(data = best, colour = "#f47230", size = 2) +
+  scale_colour_manual(values = c("FALSE" = "#9a9a9a", "TRUE" = "#257de0"),
+    labels = c("outside the region", "inside the region")) +
+  scale_x_log10() + scale_y_log10() + labs(colour = NULL)
+```
+
+Orange: the best 10% of `kc1`. Here the region misses all of them. `kc1` is one
+of the hard cases in these data. `resample_subspace()` does this check for every task
+and reports the numbers, see
+[when does a region help?](when-it-helps.html).
+
+`LearnerSubspaceDensity` draws near past top runs in the same way, but over the whole
+search space instead of a region, and by default only 25% of the draws are even.
+
+## Step 9: give similar tasks more weight (optional)
+
+A few tries on a new data set show which past tasks behave like it. Here `kc1` plays the
+new data set, and 10 of its runs are the tries:
+
+```{r}
+set.seed(1)
+tries <- hidden[sample(.N, 10), .(cost, gamma, auc)]
+similar <- task_similarity(others, tries)
+head(similar[order(-weight, task)], 4)
+```
+
+For each past task, the package predicts the result of every try from the runs of that task
+nearby (a weighted mean of their ranks). `agreement` is the share of pairs of tries that
+this prediction puts in the right order. Pairs with equal results cannot be used. With `n`
+tries, the weight of a task is `exp(n * (agreement - max(agreement)))`, so the best task has
+weight 1. If only `k` of the pairs can be used, `n` is smaller: `(1 + sqrt(1 + 8 * k)) / 2`,
+the number of tries that have `k` pairs.
+`$train(task, weights = similar)` then lets each task count with its weight, in all steps
+above. See [Weighted draws and similar tasks](weighted-draws.html).
+
+## For those who want the formulas
+
+* `x` is a configuration on paradox's scale (log-scale values are logged). `u` is `x`
+  rescaled to 0 to 1 with the limits of the search space.
+* A region is given by a matrix `A` and a vector `b`: `z = A u + b`.
+* Box and parallelotope: `u` is inside if the largest absolute value in `z` is at most 1.
+  For a box `A` is diagonal. For a parallelotope `A = P V'`, with `V` orthogonal and `P`
+  symmetric positive definite.
+* Ellipsoid: inside if the length of `z` (the square root of the sum of squares) is at
+  most 1. `A` is symmetric positive definite. The half-axes are the eigenvalues of the
+  inverse of `A`.
+* Back from `z`: `u = A^-1 (z - b)`. The centre is `-A^-1 b`.
+* Volume is the share of the square (or cube) from 0 to 1 covered by the region.
+
+`coef()` returns `A`, `b` and the centre:
+
+```{r}
+numbers <- coef(fits[[2]])
+numbers$A[[1]]
+numbers$b[[1]]
+```
+
+## Reference
+
+Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019). Learning
+search spaces for Bayesian optimization: Another view of hyperparameter transfer
+learning. <https://doi.org/10.48550/arXiv.1909.12552>
+
+Which shape to use: [choose a region](choose-a-region.html). First steps: [get started](get-started.html).

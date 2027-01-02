@@ -4,40 +4,58 @@
 \name{spacefinder-package}
 \alias{spacefinder}
 \alias{spacefinder-package}
-\title{spacefinder: Subspace Learning for Hyperparameter Optimization}
+\title{spacefinder: Learn Hyperparameter Search Regions from Past Tuning Runs}
 \description{
-Learn promising hyperparameter subspaces from benchmark data using
-geometric methods. The package provides learners for fitting axis-aligned
-hyperrectangles, oriented hyperrectangles, and ellipsoids to high-performing
-hyperparameter configurations.
-}
-\details{
-\strong{Main Components:}
-\itemize{
-\item \code{\link{TaskSubspace}}: Define hyperparameter optimization tasks
-\item \code{\link{LearnerSubspaceBox}}: Fit axis-aligned hyperrectangles
-\item \code{\link{LearnerSubspacePolygon}}: Fit oriented hyperrectangles
-\item \code{\link{LearnerSubspaceEllipsoid}}: Fit ellipsoids
+spacefinder learns regions of promising hyperparameter values from the
+results of past tuning runs, to be searched by 'mlr3' tuners.
+
+Three steps lead from past tuning runs to a better search:
+\enumerate{
+\item \code{\link[=as_task_subspace]{as_task_subspace()}} describes the past runs.
+\item \link{LearnerSubspaceBox}, \link{LearnerSubspaceEllipsoid} or
+\link{LearnerSubspaceParallelotope} learns the region.
+\item \verb{$as_search_space()} hands it to a tuner; see \link{LearnerSubspace} for this and
+other ways to use a region.
 }
 
-\strong{Key Methods:}
-\itemize{
-\item \code{train()}: Fit subspace to top-performing configurations
-\item \code{coef()}: Extract fitted subspace parameters
-\item \code{augment()}: Add beta density parameters
-\item \code{autoplot()}: Visualize fitted subspaces
-\item \code{outliers()}: Extract outlier configurations
+\link{LearnerSubspaceDensity} keeps the whole search space instead and draws configurations
+close to past top runs more often. \code{\link[=task_similarity]{task_similarity()}} finds the past tasks that are like
+a new one, so that they count more in any learner.
+
+\code{\link[=resample_subspace]{resample_subspace()}} checks a region on tasks it has not seen, and
+\code{\link[=tune_subspace]{tune_subspace()}} chooses the shape and the settings.
+
+\code{summary()} describes a learned region, \code{coef()} returns its numbers, and
+\code{plot()} shows it, see \link{autoplot.LearnerSubspace} and
+\link{autoplot.ResampleSubspace}.
+
+To start, see \code{vignette("get-started", package = "spacefinder")} and
+\code{vignette("choose-a-region", package = "spacefinder")}.
+
+The data sets \link{svm_runs} (real) and \link{benchmark_data} (simulated) are included
+for examples.
 }
+\references{
+Perrone, V., Shen, H., Seeger, M., Archambeau, C. and Jenatton, R. (2019).
+Learning search spaces for Bayesian optimization: Another view of
+hyperparameter transfer learning. \doi{10.48550/arXiv.1909.12552}
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://nikogerman.github.io/spacefinder/}
+  \item \url{https://github.com/NikoGerman/spacefinder}
+  \item Report bugs at \url{https://github.com/NikoGerman/spacefinder/issues}
 }
 
 }
 \author{
 \strong{Maintainer}: Nikolai German \email{niko.german@gmail.com} (\href{https://orcid.org/0009-0001-7394-8367}{ORCID})
+
+Authors:
+\itemize{
+  \item Nikolai German \email{niko.german@gmail.com} (\href{https://orcid.org/0009-0001-7394-8367}{ORCID})
+}
 
 }
 \keyword{internal}

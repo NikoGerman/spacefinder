@@ -1,0 +1,337 @@
+---
+title: "Use your own past runs"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+spacefinder learns from **past runs**. A run is one configuration (one value for each
+hyperparameter) and how well the model did with it. This page shows how to hand them
+to the package, and what can go wrong.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+```
+
+## A table
+
+You need one row per run, one column per hyperparameter and one column for the
+performance. The package ships `svm_runs`, real runs of a support vector machine:
+
+```{r}
+head(svm_runs, 3)
+```
+
+Values are on their **original scale**: a `cost` of 0.01, not its logarithm. You also
+describe the **search space**, that is, which hyperparameters there are and their
+limits. Use a paradox `ParamSet`, the same object that mlr3 tuners use.
+
+```{r}
+space <- ps(
+  cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE)
+)
+past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+past
+```
+
+Only numbers and integers (`p_dbl()`, `p_int()`) can be learned. For a category, such
+as a kernel, see [one region per optimizer or kernel](levels.html).
+
+## Direction
+
+`direction` says whether high or low values are good. There is no default, because a
+wrong guess would learn the region of the *worst* configurations. Maximising `auc` and
+minimising `1 - auc` give the same region:
+
+```{r}
+flipped <- copy(svm_runs)
+flipped[, error := 1 - auc]
+past_error <- as_task_subspace(flipped, target = "error", direction = "minimize",
+  param_set = space, task_col = "task")
+box <- LearnerSubspaceBox$new()$train(past)
+box$bounds
+all.equal(box$bounds, LearnerSubspaceBox$new()$train(past_error)$bounds)
+```
+
+## Log scales
+
+A **log scale** means that equal *ratios* count as equal steps: from 0.001 to 0.01 is
+as far as from 1 to 10. Set `logscale = TRUE` for hyperparameters that you would also
+tune like this. It matters, because the region is measured as a share of the search
+space. Here is the same table without log scales:
+
+```{r}
+linear_space <- ps(cost = p_dbl(2^-10, 2^10), gamma = p_dbl(2^-10, 2^10))
+linear <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = linear_space, task_col = "task")
+box_linear <- LearnerSubspaceBox$new()$train(linear)
+box_linear$bounds
+c(log = unname(box$volume), linear = unname(box_linear$volume))
+```
+
+`volume` is the share of the search space that the region covers. The two numbers
+are shares of differently stretched spaces. On the linear scale, almost everything
+below 1 is squeezed into a thousandth of the range, and a search there would hardly
+ever try it.
+
+Units do not matter. If you write `cost` in thousandths, and change the limits in the
+same way, the region is the same:
+
+```{r}
+milli <- copy(svm_runs)
+milli[, cost := cost * 1000]
+milli_space <- ps(cost = p_dbl(1000 * 2^-10, 1000 * 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+box_milli <- LearnerSubspaceBox$new()$train(as_task_subspace(milli, target = "auc",
+  direction = "maximize", param_set = milli_space, task_col = "task"))
+c(original = unname(box$volume), thousandths = unname(box_milli$volume))
+```
+
+## The task column
+
+A **task** is one problem that you tuned on, usually one data set. The column named in
+`task_col` says which run belongs to which task. With it, the best runs are chosen
+*within each task*, and every task has the same influence. Without it, all runs are
+ranked together. Then easy data sets, where every AUC is high, supply most of the
+"good" runs:
+
+```{r}
+pooled <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = space)
+count <- function(x) length(unique(x$top(0.1)$task))
+c(tasks = uniqueN(svm_runs$task), with_task_col = count(past), without = count(pooled))
+```
+
+The numbers say how many data sets have at least one run among the "top 10%". Always
+give the task column if your runs come from more than one data set.
+
+## From mlr3
+
+If you tuned with mlr3, you need no table. Pass a **tuning instance** (the object that
+holds one tuning run), its **archive** (the list of all evaluations), a trained
+**AutoTuner** (a learner that tunes itself), or a named list of these with one entry
+per past task.
+
+```{r, message = FALSE}
+library(mlr3)
+library(mlr3tuning)
+lgr::get_logger("mlr3")$set_threshold("warn")
+lgr::get_logger("bbotk")$set_threshold("warn")
+
+tree_space <- ps(cp = p_dbl(1e-4, 0.1, logscale = TRUE),
+  minsplit = p_int(2, 64, logscale = TRUE))
+tune_tree <- function(data, search_space = tree_space, n = 20) {
+  tune(tnr("random_search"), tsk(data), lrn("classif.rpart"), rsmp("cv", folds = 3),
+    msr("classif.ce"), term_evals = n, search_space = search_space)
+}
+cancer <- tune_tree("breast_cancer")
+credit <- tune_tree("german_credit")
+
+at <- auto_tuner(tnr("random_search"), lrn("classif.rpart"), rsmp("cv", folds = 3),
+  msr("classif.ce"), term_evals = 20, search_space = tree_space)
+at$train(tsk("sonar"))
+
+from_mlr3 <- as_task_subspace(list(cancer = cancer, credit = credit$archive, sonar = at))
+from_mlr3
+```
+
+The names of the list become the task names. The search space, the measure and its
+direction are read from mlr3.
+
+## Weights for past tasks
+
+Every past task counts the same, unless you give weights to `$train()`. You need one value
+for every task. Only the ratios matter, and 0 drops a task:
+
+```{r}
+weighted <- LearnerSubspaceBox$new(top_frac = 0.2)$train(from_mlr3,
+  weights = c(cancer = 1, credit = 0.5, sonar = 0))
+weighted
+```
+
+`task_similarity()` can compute the weights from a few tries on a new data set. See
+[Weighted draws and similar tasks](weighted-draws.html#similar-tasks-count-more).
+
+## Failed runs
+
+Runs that crashed have no performance. In a table you must remove them yourself:
+
+```{r, error = TRUE}
+broken <- copy(svm_runs)
+broken[1:3, auc := NA]
+as_task_subspace(broken, target = "auc", direction = "maximize", param_set = space,
+  task_col = "task")
+usable <- broken[is.finite(auc)]
+nrow(usable)
+```
+
+From an mlr3 archive, evaluations without a finite result are left out with a message.
+
+## Hyperband budgets
+
+**Hyperband** is a tuner that tries many configurations cheaply (with a small
+**budget**, for example few training rounds) and gives only the best ones a large
+budget. A score at a small budget cannot be compared with one at a large budget.
+So only the runs with the highest budget are used, and the budget itself is not
+learned. Here `xval` (the number of internal cross-validation folds of rpart) plays
+the budget. It does not change the model. It only makes the example fast.
+
+```{r, message = FALSE}
+library(mlr3hyperband)
+hb_space <- c(tree_space, ps(xval = p_int(1, 8, tags = "budget")))
+hb <- tune(tnr("hyperband", eta = 2), tsk("sonar"), lrn("classif.rpart"),
+  rsmp("cv", folds = 3), msr("classif.ce"), search_space = hb_space)
+nrow(hb$archive$data)
+```
+
+```{r}
+from_hb <- as_task_subspace(list(sonar = hb))
+from_hb$n_configs
+```
+
+## Several rounds
+
+You may learn a region, tune inside it, and later learn again from all runs. The runs
+of the second round come from a smaller space. spacefinder must know the *original*
+space, or the next region could never grow beyond the last one. So it asks for
+`param_set`:
+
+```{r, error = TRUE}
+first <- LearnerSubspaceBox$new(top_frac = 0.2)$train(from_mlr3)
+again <- tune_tree("sonar", first$as_search_space(), n = 10)
+as_task_subspace(list(cancer = cancer, sonar = again))
+second <- as_task_subspace(list(cancer = cancer, sonar = again), param_set = tree_space)
+second$n_configs
+```
+
+## How many runs and tasks are enough?
+
+There is no fixed number. You can measure it on your own data with
+`resample_subspace()`. It leaves one past task out, learns from the others, and checks
+the region on the task that was left out. The result is the **regret**: how far a few
+random configurations stay behind the best known result of that task. 0 is the best
+known result, 1 is the median configuration. Lower is better. To keep this fast, the
+tasks are split into at most 4 groups (`folds`), and one group is left out at a time. So each
+region is learned from about two thirds to three quarters of the tasks.
+
+Here are `svm_runs` with fewer tasks, drawn 5 times each, and 5 configurations:
+
+```{r}
+regret <- function(data) {
+  part <- as_task_subspace(data, target = "auc", direction = "maximize",
+    param_set = space, task_col = "task")
+  folds <- min(4, length(unique(data$task)))
+  s <- summary(resample_subspace(part, LearnerSubspaceBox$new(), folds = folds))
+  c(region = s$mean_regret, whole_space = s$mean_regret_full)
+}
+names_all <- unique(svm_runs$task)
+by_tasks <- rbindlist(lapply(c(3, 7, 14, 28), function(k) {
+  draws <- replicate(5, regret(svm_runs[task %in% sample(names_all, k)]))
+  data.table(tasks = k, region = mean(draws["region", ]),
+    whole_space = mean(draws["whole_space", ]),
+    worst_draw = max(draws["region", ] - draws["whole_space", ]))
+}))
+knitr::kable(by_tasks, digits = 3)
+```
+
+The columns `region` and `whole_space` are mean regrets. `worst_draw` is the largest
+value of "region minus whole space" among the 5 draws. If it is above 0, at least one
+draw of tasks was worse off with its region.
+
+The same with all 28 tasks, but fewer runs per task:
+
+```{r}
+by_runs <- rbindlist(lapply(c(20, 50, 100, 200), function(k) {
+  draws <- replicate(3, regret(svm_runs[, .SD[sample(.N, min(.N, k))], by = task]))
+  data.table(runs_per_task = k, region = mean(draws["region", ]),
+    whole_space = mean(draws["whole_space", ]))
+}))
+knitr::kable(by_runs, digits = 3)
+```
+
+With 20 runs per task, the best 10% are only 2 runs, and here the region gained almost
+nothing. From 50 runs on, it did.
+
+The `whole_space` column also changes with fewer runs, because the best known result
+and the median of a task come from the same runs. So compare the two columns within a
+row, not across rows. This is one example with two hyperparameters. More
+hyperparameters probably need more runs, but we have not measured how many.
+
+## Runs from Bayesian optimisation
+
+The check above assumes that past runs are spread over the search space more or less
+at random. **Bayesian optimisation** (and other clever tuners) does not do that: it
+tries many configurations near good ones. Then "a random past run" is already a good
+one, and the whole search space looks better than it is.
+
+To see the effect, we thin `svm_runs` so that good runs are kept more often. This is
+an imitation, not real Bayesian optimisation. Then we ask: how much AUC do 5 random
+past runs of the *whole* space miss, compared with the best run of the task?
+
+```{r}
+# exact expected value of "best of 5 runs drawn with replacement"
+missed <- function(auc) {
+  auc <- sort(auc)
+  n <- length(auc)
+  max(auc) - sum(auc * ((seq_len(n) / n)^5 - ((seq_len(n) - 1) / n)^5))
+}
+crowded <- svm_runs[, .SD[sample(.N, 60, prob = frank(auc)^4)], by = task]
+c(random_runs = mean(svm_runs[, missed(auc), by = task]$V1),
+  crowded_runs = mean(crowded[, missed(auc), by = task]$V1))
+```
+
+With crowded runs, searching the whole space seems to miss less, although the space is
+the same. So a check on such runs can be wrong about how much a region helps.
+
+## Error messages and their fixes
+
+A value outside the limits. Fix the limits in `param_set`, or remove the row:
+
+```{r, error = TRUE}
+as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = ps(cost = p_dbl(0.01, 100, logscale = TRUE),
+    gamma = p_dbl(2^-10, 2^10, logscale = TRUE)), task_col = "task")
+```
+
+Values that are already logged. Give the original values:
+
+```{r, error = TRUE}
+logged <- copy(svm_runs)
+logged[, cost := log(cost)]
+as_task_subspace(logged, target = "auc", direction = "maximize", param_set = space,
+  task_col = "task")
+```
+
+No direction:
+
+```{r, error = TRUE}
+as_task_subspace(svm_runs, target = "auc", param_set = space, task_col = "task")
+```
+
+A column that is not in the table. The names must match the `ParamSet`:
+
+```{r, error = TRUE}
+renamed <- copy(svm_runs)
+setnames(renamed, "gamma", "sigma")
+as_task_subspace(renamed, target = "auc", direction = "maximize", param_set = space,
+  task_col = "task")
+```
+
+A learner that was not trained:
+
+```{r, error = TRUE}
+LearnerSubspaceBox$new()$as_search_space()
+```
+
+## Next
+
+* [Tune inside a region](tuners.html)
+* [When does a region help?](when-it-helps.html)

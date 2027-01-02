@@ -1,0 +1,135 @@
+---
+title: "One region per optimizer or kernel"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+Sometimes a choice changes which numbers are good. A good learning rate for one
+optimizer can be bad for another. The same holds for the kernels of a support vector
+machine. Then one shared region does not fit. Name the categorical column in `by`,
+and spacefinder learns **one region per value**. The values are called **levels**.
+
+## The data
+
+We use `benchmark_data`. These runs are **simulated**: the good areas were made up,
+so we know the truth. Nothing here says how large the benefit is on real data.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+
+space <- ps(learning_rate = p_dbl(1e-5, 1, logscale = TRUE), max_depth = p_int(1, 20))
+past <- as_task_subspace(benchmark_data, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task", by = "optimizer")
+learner <- LearnerSubspaceEllipsoid$new()$train(past)
+learner
+```
+
+An **ellipsoid** is an oval. It can be tilted, so that good values of one
+hyperparameter depend on the other.
+
+## Plots per level
+
+```{r, fig.height = 3.6, fig.alt = "Three panels, one per optimizer, of max_depth against learning_rate on a log scale. Each has one oval. Adam: round oval in the middle left. RMSprop: large oval covering two separate groups of points. SGD: narrow diagonal oval."}
+plot(learner)
+```
+
+The truth for these data: Adam has a box, SGD a narrow diagonal ellipse, and RMSprop
+**two separate discs**. One oval cannot describe two discs: it also covers the area
+between them, which is not good. Learning regions of several separate parts is not
+possible yet.
+
+`summary()` gives the same in words:
+
+```{r}
+summary(learner)
+```
+
+The `volume` of each region is the share of the search space that it covers:
+
+```{r}
+round(learner$volume, 2)
+```
+
+## Draw from one level
+
+A **sampler** draws configurations. `$as_sampler("SGD")` draws from the SGD region
+only, without the `optimizer` column:
+
+```{r}
+sgd <- learner$as_sampler("SGD")$sample(4)
+sgd$transpose()
+```
+
+`$transpose()` returns values on their original scale. Without it you would see the
+logarithm of `learning_rate`.
+
+For the limits of one level, or its search space, give the level too:
+
+```{r}
+learner$as_param_set("SGD")
+learner$as_search_space("SGD")
+```
+
+The names `z1` and `z2` are not hyperparameters. The tuner works with them, and they
+are translated into `learning_rate` and `max_depth` before each evaluation.
+
+## Search all levels at once
+
+Without a level, the search space has the parameter `optimizer` as well. The tuner
+then chooses the optimizer and a configuration inside its region:
+
+```{r}
+all_levels <- learner$as_search_space()
+design <- generate_design_random(all_levels, 5)
+rbindlist(design$transpose(), fill = TRUE)
+```
+
+Use this with any tuner, as its `search_space`. Your model (or your objective function)
+receives `optimizer`, `learning_rate` and `max_depth`. See
+[tune inside a region](tuners.html).
+
+## `by` or separate tasks?
+
+* Use `by` when you **choose** the value while tuning: optimizer, kernel, booster.
+* Use `task_col` for the problems that you tuned on, such as data sets. You do not
+  choose those while tuning.
+* If the values of a category have nothing in common (other hyperparameters, or
+  different past data), learn them one by one with separate tables.
+
+## Limits
+
+**Only one `by` column.** For two choices, paste them into one column, for example
+`kernel_booster`. Each combination then needs its own runs.
+
+**Hyperparameters must exist for every level.** A value that is only there for one
+kernel, such as `degree`, cannot be learned together with the others. Learn that kernel
+separately, with its own table and search space.
+
+**Levels with few runs give poor regions.** The `top_frac` share is taken from each
+task *and level*. With only a few runs, the region rests on very few points:
+
+```{r}
+few <- benchmark_data[, .SD[sample(.N, 10)], by = .(task, optimizer)]
+few_task <- as_task_subspace(few, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task", by = "optimizer")
+small <- LearnerSubspaceEllipsoid$new()$train(few_task)
+summary(small)$size[, .(level, n_top, n_outliers, volume)]
+```
+
+With 10 runs per task and level, only one run per task counts as good. The good areas
+of these simulated data each cover about 16% of the space. Compare the volumes: a
+region from so few points can easily be too small or in the wrong place. A level that was never seen cannot be used at all:
+
+```{r, error = TRUE}
+learner$as_sampler("Adagrad")
+```
+
+To check whether the regions help, use `resample_subspace()`. It reports each level
+on its own. See [when does a region help?](when-it-helps.html).

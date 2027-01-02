@@ -6,8 +6,13 @@
 .DS_Store
 .quarto
 dev/
-data-raw/
 inst/doc
 /doc/
 /Meta/
 docs
+tests/testthat/_problems/
+src/*.o
+src/*.so
+src/*.dll
+README_files/
+Rplots.pdf

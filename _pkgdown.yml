@@ -10,3 +10,60 @@ navbar:
   structure:
     left: [home, reference, articles, news]
     right: [search, github]
+
+reference:
+  - title: Prepare past runs
+    desc: Turn a table or mlr3 tuning results into the input of the learners.
+    contents:
+      - as_task_subspace
+      - TaskSubspace
+  - title: Learn from past runs
+    desc: Three shapes of region, weighted draws without a region, and what they have in common.
+    contents:
+      - LearnerSubspace
+      - LearnerSubspaceBox
+      - LearnerSubspaceEllipsoid
+      - LearnerSubspaceParallelotope
+      - LearnerSubspaceDensity
+      - task_similarity
+  - title: Check and choose
+    desc: Test a region on tasks it has not seen, and pick shape and settings.
+    contents:
+      - resample_subspace
+      - tune_subspace
+  - title: Plots and numbers
+    desc: Look at a region and read the numbers behind it.
+    contents:
+      - autoplot.LearnerSubspace
+      - autoplot.ResampleSubspace
+      - summary.LearnerSubspace
+      - coef.LearnerSubspace
+      - predict.LearnerSubspace
+  - title: Data
+    desc: Example tuning runs, real and simulated.
+    contents:
+      - svm_runs
+      - benchmark_data
+
+articles:
+  - title: Guides
+    navbar: Guides
+    contents:
+      - get-started
+      - choose-a-region
+      - articles/complete-example
+      - articles/past-runs
+      - articles/tuners
+      - articles/weighted-draws
+      - articles/levels
+      - articles/share-a-region
+      - articles/questions
+  - title: Background
+    navbar: Background
+    contents:
+      - articles/when-it-helps
+      - articles/how-it-works
+  - title: Changes
+    navbar: Changes
+    contents:
+      - articles/migration

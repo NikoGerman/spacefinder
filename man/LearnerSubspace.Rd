@@ -2,188 +2,567 @@
 % Please edit documentation in R/LearnerSubspace.R
 \name{LearnerSubspace}
 \alias{LearnerSubspace}
-\title{Subspace learner base class}
+\title{Common interface of all learners}
 \description{
-Abstract R6 base class for learning hyperparameter subspaces that contain
-high-quality configurations. Provides a unified framework for fitting
-geometric regions (hyperrectangles, ellipsoids) to top-performing
-hyperparameter configurations identified by a quantile threshold.
-}
-\details{
-\strong{Overview:}
+A learner takes the best configurations of past tuning runs and describes where
+they lie. Three learners find a region: a part of the search space that is worth
+searching on a new task. \link{LearnerSubspaceDensity} finds weights instead and keeps the
+whole search space.
 
-Subspace learners identify promising regions in hyperparameter space by:
-\enumerate{
-\item Filtering configurations to top quantile based on performance measure
-\item Fitting a geometric subspace (implementation-specific) to filtered data
-\item Optionally allowing outliers via regularization parameter \code{lambda}
-}
-
-\strong{Geometric Representations:}
-
-All learners represent subspaces via transformation \eqn{y = Ax + b} where:
+This class defines what all learners have in common. It cannot be used
+directly. Use one of the learners:
 \itemize{
-\item \eqn{x \in [0,1]^p} are unit cube coordinates
-\item \eqn{y \in \mathbb{R}^p} are original hyperparameter coordinates
-\item \eqn{A \in \mathbb{R}^{p \times p}} defines shape and orientation
-\item \eqn{b \in \mathbb{R}^p} is the translation vector
+\item \link{LearnerSubspaceBox} learns one range per hyperparameter.
+\item \link{LearnerSubspaceEllipsoid} learns an ellipsoid, in which good values of one
+hyperparameter can depend on another.
+\item \link{LearnerSubspaceParallelotope} learns a tilted box, which can express the same.
+\item \link{LearnerSubspaceDensity} learns no region. It draws configurations from the whole
+search space, but most of them close to past top runs.
 }
-
-Different learner types impose different structure on matrix \eqn{A}:
+}
+\section{Settings}{
 \itemize{
-\item \strong{Box}: \eqn{A} is diagonal (axis-aligned hyperrectangle)
-\item \strong{Polygon}: \eqn{A} is general positive definite (oriented hyperrectangle)
-\item \strong{Ellipsoid}: \eqn{A} is general positive definite (full ellipsoid)
+\item \code{top_frac}: how many configurations count as good. With 0.1, the best 10\%
+of every past task are used to find the region, and the rest is ignored. The
+default is 0.1. If many configurations of a task share the best result, all of
+them are used.
+\item \code{max_outlier_frac}: how many of these good configurations the region may
+leave out. Good results sometimes turn up in odd places, by luck or because
+one task is unusual, and a region that must cover all of them becomes much
+too large. With 0.1, up to 10\% may be left out if that makes the region
+smaller. With 0, all of them are covered. The largest possible value is 0.5.
+The default of 0.1 comes from real tuning runs on 85 data sets. There, more
+outliers helped a little on most data sets, but cut off the best
+configurations of a few unusual ones. They are worth a try if you can only
+evaluate about five configurations. Use \code{\link[=tune_subspace]{tune_subspace()}} to choose a value
+for your own data.
+\item \code{min_width}: smallest width of the region in each direction, as a share of
+the range of a hyperparameter. It keeps the region from collapsing if all
+good configurations share one value. The default is 0.01, the smallest
+possible value 0.0001.
+\item \code{density}: how \verb{$as_sampler()} and \verb{$as_design()} draw configurations from the
+region. With \code{"uniform"} (the default), they are spread evenly. With
+\code{"top_runs"}, half of them lie close to past top runs. See the section
+"Density".
+\item \code{explore}: only for \link{LearnerSubspaceDensity}, which has no other setting than this one
+and \code{top_frac}. It is the share of configurations that are drawn evenly from the whole
+search space.
 }
 
-\strong{Categorical Hyperparameters:}
+Every past task has the same influence, no matter how many runs it has, unless you give
+weights (see "Weights for past tasks"). The
+outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
+whole tasks can be left out.
+}
 
-When the task includes categorical hyperparameters, separate subspaces are
-fitted for each categorical level independently. This allows different
-geometries for different categories (e.g., different learning rate ranges
-per optimizer).
-
-\strong{Regularization via Slack Variables:}
-
-The \code{lambda} parameter controls the volume-outlier trade-off:
+\section{Weights for past tasks}{
+Some past tasks may be more like the new one than others. \verb{$train(task, weights)} makes
+them count more. The weights can come from a few first tries on the new data set, see
+\code{\link[=task_similarity]{task_similarity()}}, or from your own knowledge, for example
+\code{c(task_a = 1, task_b = 0.5, task_c = 0)}. Every past task needs exactly one.
 \itemize{
-\item \code{lambda = NULL}: Hard constraints, all points must fit inside
-\item \code{lambda > 0}: Soft constraints, allows outliers with penalty
-\item Larger \code{lambda}: Smaller subspaces, more outliers tolerated
-\item Smaller \code{lambda}: Larger subspaces, fewer outliers tolerated
-}
-
-\strong{Workflow:}
-
-\preformatted{
-# 1. Create task
-task <- SubspaceTask$new(data, target_measure = "accuracy")
-
-# 2. Initialize learner (use specific subclass)
-learner <- LearnerSubspaceBox$new(task)
-
-# 3. Train on top configurations
-learner$train(q_val = 0.9, lambda = 0.1)
-
-# 4. Extract fitted parameters
-coef(learner, vectorize = TRUE)
-
-# 5. Add density parameters
-augment(learner)
+\item They replace the equal weights everywhere: in the outlier limit, in the region and in
+the density. So a region can leave out the top runs of tasks with little weight, and
+follows the others. Only the ratios matter, not the unit.
+\item Tasks with the weight 0, or less than a millionth of the largest one, are not used at
+all.
+\item \code{print()} and \code{summary()} then say how many equally weighted tasks they correspond to:
+\code{sum(w)^2 / sum(w^2)} for the weights \code{w}. If this number is close to 1, the learner
+relies on a single past task, which is risky if the weights come from few tries.
+\item \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} do not use them.
 }
 }
+
+\section{Result tables}{
+\verb{$bounds}, \verb{$outliers}, \code{coef()} and \code{summary()} return tables. With a \code{by}
+column, the column \code{level} holds its value; without one there is no such column
+(\verb{$outliers} keeps the columns of your data). Later versions can add columns to
+these tables, so select columns by name, not by position.
+}
+
+\section{Scales}{
+Hyperparameters are compared on the scale of the search space: ranges are
+relative to the bounds, and parameters with \code{logscale = TRUE} are logged. The
+result therefore does not depend on units.
+}
+
+\section{When does a region help?}{
+If good configurations lie in a similar place on most tasks, and if you can only try
+a few configurations on the new one. In tests on real data, regions helped clearly for
+support vector machines, XGBoost, the elastic net and decision trees. For random
+forests and nearest neighbours they were on average worse than the whole search
+space, because the best settings differ between data sets. A learned region that
+covers most of the search space (\verb{$volume} above about 0.75) is a warning sign. Check
+your own past tasks with \code{\link[=resample_subspace]{resample_subspace()}}.
+
+These tests used random search. Bayesian optimisation finds good areas by itself, so
+a region helps it less, and mostly at the start. See "Tuning inside the region".
+
+If the task has a \code{by} column, a separate region is learned for each of its
+values, and the outlier limit applies to each region.
+}
+
+\section{Tuning inside the region}{
+\tabular{ll}{
+   Method \tab Use it for \cr
+   \verb{$as_search_space()} \tab any tuner, as its \code{search_space} \cr
+   \verb{$as_sampler()} \tab hyperband, as its \code{sampler} \cr
+   \verb{$as_design(n)$data} \tab trying a few configurations first, with the tuner \code{design_points} \cr
+   \verb{$as_param_set()} \tab plain limits, for a report or another tool \cr
+}
+
+
+\strong{Names in the archive.} For a box, \verb{$as_search_space()} has the original
+hyperparameters with narrower limits. Other shapes cannot be written as limits.
+Their search space has the parameters \code{z1}, \code{z2} and so on, all from -1 to 1,
+which are translated into hyperparameters before each evaluation. A \code{z} value
+does not belong to a single hyperparameter. A tuning archive shows the \code{z}
+values and keeps the real ones in its column \code{x_domain}:
+\code{as.data.table(instance$archive, unnest = "x_domain")} lists them as
+\code{x_domain_cost} and so on, and \code{instance$result_x_domain} gives those of the
+best result.
+
+\strong{With a \code{by} column}, \verb{$as_search_space()} contains this column as a
+parameter and always uses \code{z} values, also for a box, because the limits
+depend on the value. With \code{level}, the column is left out, so set its value in
+the model yourself.
+
+\strong{Even spread.} Random \code{z} values are spread evenly over a box. For an
+ellipsoid they are denser in some directions. Where a region reaches beyond
+the limits of the search space, \verb{$as_search_space()} moves values to the
+nearest part inside, so configurations on a limit are more frequent.
+\verb{$as_sampler()} and \verb{$as_design()} draw evenly, unless \code{density = "top_runs"}.
+
+\strong{Integers} are rounded at the very end. For a tilted region, \verb{$predict()} can
+then call a configuration outside. This is frequent if an integer has only a
+few values, and in grid search, where most points lie on the boundary. Such
+configurations are next to the region and fine to use.
+
+\strong{Hyperband.} Leave the budget parameter out of the search space of the past
+runs. Then either tune over your own search space with the budget and pass
+\verb{$as_sampler()}, or add the budget to the learned space with
+\code{c(learner$as_search_space(), paradox::ps(epochs = paradox::p_int(1, 16, tags = "budget")))}.
+
+\strong{Pipelines.} Hyperparameters of a pipeline have a prefix, for example
+\code{classif.svm.cost}. Name the columns of the past runs and the parameters of
+their search space like this before training. Adding the prefix afterwards with
+\code{paradox::ps_union()} works only for a box without \code{by} column: for \code{z} values,
+paradox 1.0.1 adds the prefix twice.
+
+\strong{Designs.} \verb{$as_design(n)} returns a \link[paradox:Design]{paradox::Design}, like
+\verb{$as_sampler()$sample(n)}. Its table \verb{$data} holds the scale that paradox uses
+internally, so logarithms for parameters with \code{logscale = TRUE}. This is what
+the tuner \code{design_points} and \code{instance$eval_batch()} expect.
+\verb{$transpose()} returns the configurations on their original scale, for example
+for \verb{$predict()}: \code{data.table::rbindlist(design$transpose())}.
+
+\strong{First configurations for a learned space.} A design contains
+hyperparameters, so it fits \verb{$as_search_space()} only for a box without \code{by}
+column. For the other cases, use
+\code{paradox::generate_design_random(space, n)$data}.
+}
+
+\section{Density}{
+This section is about the learners with a region. \link{LearnerSubspaceDensity} has its own
+description.
+
+With \code{density = "top_runs"}, each configuration is drawn in one of two ways, each
+with probability one half:
+\itemize{
+\item evenly from the region, as with \code{"uniform"}, or
+\item close to one of the top runs of the past tasks that lie in the region. The best
+runs of each task are chosen most often, and all tasks count the same, apart from
+their top runs outside the region. How close depends on how far the top runs are
+spread and on how many there are.
+}
+
+The even half is a safeguard: if the new task differs from the past ones, the rest of
+the region is still searched. The region itself is the same for both values. Train
+again after changing the setting.
+
+\strong{Does it help?} It was measured on real tuning runs, on 162 pairs of an algorithm
+and a data set, each time without using the data set for learning.
+
+With 5 random configurations, \code{"top_runs"} was better than \code{"uniform"} on 80 to 83\% of
+them, with 20 on 77 to 81\%, depending on the shape. For a box, the elastic net
+(glmnet) was the only one of the seven algorithms without a gain, and lost hardly
+anything.
+
+Use \code{\link[=tune_subspace]{tune_subspace()}} with \code{density = c("uniform", "top_runs")} to compare both on your
+own past tasks.
+
+\strong{How to use it.} Only \verb{$as_sampler()} and \verb{$as_design()} use the density. With
+\verb{$as_search_space()} and \verb{$as_param_set()} the tuner decides itself where to search,
+and a message says so. In the following code, \code{space} is your original search space
+and \code{instance} a tuning instance with \code{search_space = space}.
+
+Random search: draw all configurations at once and evaluate them.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3tuning)
+tuner <- tnr("design_points", design = learner$as_design(20)$data)
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+
+Hyperband: pass the sampler. Here the search space also contains the budget.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3hyperband)
+tuner <- tnr("hyperband", sampler = learner$as_sampler())
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+
+Bayesian optimisation (needs the package mlr3mbo and, with its default settings,
+mlr3learners, DiceKriging, rgenoud and ranger): evaluate some configurations
+first. The tuner then starts from their results instead of its own first
+configurations. They count towards the limit of the terminator. Afterwards it
+searches all of \code{space}, not only the region. In tests on 78 pairs of an algorithm
+and a data set, with the start drawn with \code{density = "top_runs"}, this was safer than
+searching only the region, which missed the best area of a few data sets.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{library(mlr3mbo)
+tuner <- tnr("mbo")
+instance$eval_batch(learner$as_design(10)$data)
+tuner$optimize(instance)
+}\if{html}{\out{</div>}}
+}
+
+\section{Copies and saving}{
+\code{other <- learner} gives the same learner a second name, so training one also
+changes the other. Use \code{learner$clone(deep = TRUE)} for an independent copy.
+
+Saving a learner with \code{saveRDS()} is meant for use with the same version of
+spacefinder, because the file also contains the code of the learner. With
+another version, a saved learner warns once. Then create a new one, e.g. with
+\code{LearnerSubspaceBox$new()}, and train it. Training the saved one again would
+still run its old code. So keep the data or the task. A search space from
+\verb{$as_search_space()} can be stored and used without spacefinder.
+
+A saved learner also contains past data: the rows of \verb{$outliers} with all
+columns, and the positions of all top runs. A learner of any kind that was trained with
+\code{weights} holds the names of all past tasks, and a \link{LearnerSubspaceDensity} always holds
+those of the tasks it uses. A sampler with the
+density \code{"top_runs"} contains the positions of the top runs in the region, and the
+results of \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} the names of all tasks.
+Share the search space instead if the data are confidential.
+}
+
 \examples{
-\dontrun{
-# This is an abstract class - use specific implementations
+# the common interface, shown with a box
+learner <- LearnerSubspaceBox$new(top_frac = 0.05)
+learner$param_set$values$max_outlier_frac <- 0.2
+learner
 
-# Create task
-task <- SubspaceTask$new(
-  data = benchmark_data,
-  target_measure = "auc",
-  cat_hps = "optimizer"
+# draw half of the configurations close to past top runs
+learner$param_set$values$density <- "top_runs"
+task <- as_task_subspace(
+  svm_runs,
+  target = "auc",
+  direction = "maximize",
+  param_set = paradox::ps(
+    cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+  ),
+  task_col = "task"
 )
-
-# Use Box learner (axis-aligned)
-learner_box <- LearnerSubspaceBox$new(task)
-learner_box$train(q_val = 0.9, lambda = 0.1)
-
-# Use Ellipsoid learner (most flexible)
-learner_ellip <- LearnerSubspaceEllipsoid$new(task)
-learner_ellip$train(q_val = 0.95, lambda = NULL)
-
-# Filter specific tasks
-learner_box$train(
-  q_val = 0.8,
-  tasks = c("task1", "task2"),
-  lambda = 0.05
-)
-}
+learner$train(task)
+design <- learner$as_design(500)
+values <- data.table::rbindlist(design$transpose())
+plot(values, log = "xy", pch = 16, cex = 0.5)
 }
 \seealso{
-\code{\link{LearnerSubspaceBox}} for axis-aligned hyperrectangles.
-\code{\link{LearnerSubspacePolygon}} for oriented hyperrectangles.
-\code{\link{LearnerSubspaceEllipsoid}} for ellipsoids.
-\code{\link{TaskSubspace}} for task definition.
+\code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=task_similarity]{task_similarity()}} to compare past
+tasks with a new one, \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} to check and choose, \link{summary.LearnerSubspace},
+\link{coef.LearnerSubspace} and \link{autoplot.LearnerSubspace} to look at a region.
+\code{vignette("get-started", package = "spacefinder")} shows the first steps.
 }
-\section{Public fields}{
-\if{html}{\out{<div class="r6-fields">}}
-\describe{
-\item{\code{task}}{A TaskSubspace object}
+\section{Active bindings}{
+  \if{html}{\out{<div class="r6-active-bindings">}}
+  \describe{
+    \item{\code{param_set}}{(\code{ParamSet}) The settings. Change one with, for example,
+\code{learner$param_set$values$top_frac <- 0.05}, then train again.}
 
-\item{\code{result}}{Training result}
+    \item{\code{is_trained}}{(\code{logical(1)}) Has the learner been trained? Read-only.}
 
-\item{\code{top_configs}}{Top hyperparameter configurations after quantile filtering}
-}
-\if{html}{\out{</div>}}
+    \item{\code{bounds}}{(\code{data.table}) The smallest and largest value of each
+hyperparameter in the region, on the original scale, per level. One row
+per level and hyperparameter. Columns:
+\code{level} (the values of the \code{by} column as text, only if the task has
+one), \code{parameter}, \code{lower} and \code{upper}. Both limits belong to the region,
+also for integers. Only for a box do all combinations of values
+within the bounds belong to the region. Read-only.}
+
+    \item{\code{volume}}{(\code{numeric()}) Size of the region as a share of the search
+space, between 0 and 1, per level: with a \code{by} column one named value for
+each of its values.
+Read-only.}
+
+    \item{\code{outliers}}{(\code{data.table}) The good configurations that the region
+leaves out: all columns of the data, their row number \code{.row} in the
+data and their \code{.weight}. The weights of all top runs sum to 1 for each level.
+Without \code{weights} in \verb{$train()} they are those of the method \verb{$top()} of
+\link{TaskSubspace}, in which every past task counts the same; with them, each task
+counts with its weight. No rows if there are none. Read-only.}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
-\itemize{
-\item \href{#method-LearnerSubspace-new}{\code{LearnerSubspace$new()}}
-\item \href{#method-LearnerSubspace-train}{\code{LearnerSubspace$train()}}
-\item \href{#method-LearnerSubspace-clone}{\code{LearnerSubspace$clone()}}
-}
+  \itemize{
+    \item \href{#method-LearnerSubspace-initialize}{\code{LearnerSubspace$new()}}
+    \item \href{#method-LearnerSubspace-train}{\code{LearnerSubspace$train()}}
+    \item \href{#method-LearnerSubspace-predict}{\code{LearnerSubspace$predict()}}
+    \item \href{#method-LearnerSubspace-as_search_space}{\code{LearnerSubspace$as_search_space()}}
+    \item \href{#method-LearnerSubspace-as_param_set}{\code{LearnerSubspace$as_param_set()}}
+    \item \href{#method-LearnerSubspace-as_sampler}{\code{LearnerSubspace$as_sampler()}}
+    \item \href{#method-LearnerSubspace-as_design}{\code{LearnerSubspace$as_design()}}
+    \item \href{#method-LearnerSubspace-print}{\code{LearnerSubspace$print()}}
+    \item \href{#method-LearnerSubspace-clone}{\code{LearnerSubspace$clone()}}
+  }
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-LearnerSubspace-new"></a>}}
-\if{latex}{\out{\hypertarget{method-LearnerSubspace-new}{}}}
-\subsection{Method \code{new()}}{
-Create a new learner instance
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{LearnerSubspace$new(task)}\if{html}{\out{</div>}}
+\if{html}{\out{<a id="method-LearnerSubspace-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-initialize}{}}}
+\subsection{\code{LearnerSubspace$new()}}{
+  Called by the learners when they are created.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$new(param_set, values = list())}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{param_set}}{(\code{ParamSet}) The settings of the learner.}
+      \item{\code{values}}{(\code{list()}) Their initial values.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{task}}{A \code{TaskSubspace} object}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-LearnerSubspace-train"></a>}}
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-train}{}}}
-\subsection{Method \code{train()}}{
-Train the learner on top-quantile configurations
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{LearnerSubspace$train(
-  q_val = 1,
-  lambda = NULL,
-  tasks = NULL,
-  exclude_tasks = NULL
-)}\if{html}{\out{</div>}}
+\subsection{\code{LearnerSubspace$train()}}{
+  Learn the region from past tuning runs. Training again replaces the
+previous result. If it fails, the previous result is kept.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$train(task, weights = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{task}}{(\link{TaskSubspace}) The past tuning runs, from
+\code{\link[=as_task_subspace]{as_task_subspace()}}.}
+      \item{\code{weights}}{(\code{data.frame}, \code{numeric()} or \code{NULL}) How much each past task
+counts: the result of \code{\link[=task_similarity]{task_similarity()}}, another table with the columns \code{task}
+and \code{weight}, or a numeric vector named by task, with exactly one value for every
+past task. With \code{NULL}, all count the same. See the section "Weights for past
+tasks".}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The learner, invisibly.
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{q_val}}{Quantile threshold for filtering configurations (0-1)}
-
-\item{\code{lambda}}{Regularization parameter for slack variables (default = NULL)}
-
-\item{\code{tasks}}{Character vector of task names to include (optional)}
-
-\item{\code{exclude_tasks}}{Character vector of task names to exclude (optional)}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-predict"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-predict}{}}}
+\subsection{\code{LearnerSubspace$predict()}}{
+  Check which configurations lie in the region.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$predict(newdata)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{newdata}}{(\code{data.frame}, \code{data.table} or \link{TaskSubspace}) One row per
+configuration and one column per hyperparameter, on the original scale
+(not logged). A \link[paradox:Design]{paradox::Design} is not accepted; use
+\code{data.table::rbindlist(design$transpose())}. If the learner was trained with
+a \code{by} column, it is needed
+too, and its values must have occurred in training.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \code{data.table} with one row per row of \code{newdata}, in the same
+order, and two columns:
+\itemize{
+\item \code{inside} (\code{logical}): is the configuration in the region? Never \code{TRUE}
+outside the bounds of the search space.
+\item \code{margin} (\code{numeric}): how deep inside it lies. 1 is the centre of the
+region, 0 its boundary, and negative values are outside. For
+example, 0.2 means that the configuration has covered 80\% of the way
+from the centre to the boundary.
 }
-\if{html}{\out{</div>}}
+
+\link{LearnerSubspaceDensity} has no region. There, both columns refer to the whole
+search space, and a third one, \code{density}, tells how likely a configuration is.
+  }
 }
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_search_space"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_search_space}{}}}
+\subsection{\code{LearnerSubspace$as_search_space()}}{
+  The region as a search space for tuners, for example random search, grid
+search or Bayesian optimisation. See the section "Tuning inside the
+region".
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_search_space(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) A value of the \code{by} column, to get
+the space for this value only, without the column itself. With \code{NULL},
+the space covers all values and contains the column as a parameter. Leave
+it out if there is no \code{by} column.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A new \code{ParamSet}.
+  }
 }
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_param_set"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_param_set}{}}}
+\subsection{\code{LearnerSubspace$as_param_set()}}{
+  The smallest and largest value of each hyperparameter as a plain
+\code{ParamSet} with the original names, types and log scales. For a tilted
+shape, such as an ellipsoid, this loses the shape: the bounds also
+contain combinations that do not belong to the region, and are a little too
+wide if the region reaches beyond the limits of the search space. Use
+\verb{$as_search_space()} to keep it.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_param_set(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)} or \code{logical(1)}) A value of the \code{by} column. Required if there
+is one, because each value has its own bounds.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A new \code{ParamSet}.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_sampler"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_sampler}{}}}
+\subsection{\code{LearnerSubspace$as_sampler()}}{
+  A sampler that draws configurations from the region, for hyperband and other
+functions that accept a \link[paradox:Sampler]{paradox::Sampler}. They are spread evenly or, with
+\code{density = "top_runs"}, half of them lie close to past top runs. Its values are on
+the scale that paradox uses internally, that is, logged for parameters with
+\code{logscale = TRUE}. \verb{$sample(n)$transpose()} returns them on the original
+scale. Use it only with a search space that has the same log scales, not
+with one that has its own \code{trafo}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_sampler(level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) A value of the \code{by} column. With
+\code{NULL}, the values are drawn equally often and included as a column.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \link[paradox:Sampler]{paradox::Sampler}. Its parameters have the names and bounds of
+the original search space.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-as_design"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-as_design}{}}}
+\subsection{\code{LearnerSubspace$as_design()}}{
+  Random configurations from the region, to try first on a new task. They are
+drawn as by \verb{$as_sampler()}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$as_design(n, level = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{n}}{(\code{integer(1)}) Number of configurations.}
+      \item{\code{level}}{(\code{character(1)}, \code{logical(1)} or \code{NULL}) As for \verb{$as_sampler()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \link[paradox:Design]{paradox::Design} with \code{n} configurations, as
+\verb{$as_sampler(level)$sample(n)} returns it. Its parameters are those of the
+original search space, plus the \code{by} column if there is one and \code{level} is
+\code{NULL}. \verb{$data} holds the configurations with \strong{logarithms for parameters
+with \code{logscale = TRUE}}, which is what the tuner \code{design_points} and
+\code{instance$eval_batch()} expect. Your search space must therefore use the
+same names and log scales as the one the learner was trained with. A space
+with its own transformation, such as \code{trafo = function(x) 2^x}, does not
+fit and gives wrong values without an error. \verb{$transpose()} returns the
+configurations on the original scale.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspace-print"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspace-print}{}}}
+\subsection{\code{LearnerSubspace$print()}}{
+  Print the settings and, after training, the region.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$print(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{Ignored.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The learner, invisibly.
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-LearnerSubspace-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-LearnerSubspace-clone}{}}}
-\subsection{Method \code{clone()}}{
-The objects of this class are cloneable with this method.
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{LearnerSubspace$clone(deep = FALSE)}\if{html}{\out{</div>}}
+\subsection{\code{LearnerSubspace$clone()}}{
+  The objects of this class are cloneable with this method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspace$clone(deep = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deep}}{Whether to make a deep clone.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{deep}}{Whether to make a deep clone.}
-}
-\if{html}{\out{</div>}}
-}
-}
 }

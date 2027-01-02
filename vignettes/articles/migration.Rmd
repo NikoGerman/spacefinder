@@ -1,0 +1,159 @@
+---
+title: "Move from 0.2.2"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", dpi = 96, fig.width = 7, fig.height = 3.4)
+data.table::setDTthreads(2)
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+```
+
+spacefinder was rewritten after version 0.2.2. **Old code does not run with the new
+version.** There are no wrappers for the old functions.
+
+## What changed and why
+
+* **Units mattered.** The old learners fitted on raw values, and the penalty `lambda`
+  acted differently on each hyperparameter. With `lambda = 0.1` on raw data, the old box
+  kept 100% of the range of `learning_rate` and 40% of that of `max_depth`. With both
+  ranges rescaled to 0 to 1, it kept 59% and 50%. The new version first rescales every
+  hyperparameter by the bounds of your search space, on the log scale where you ask for
+  it. Seconds or milliseconds now give the same region.
+* **Only maximising worked.** Trained on an error measure, the old version kept the
+  worst configurations. `direction` is now required.
+* **No external solver.** The old version used CVXR and fails with CVXR 1.9.3.
+* **Regions go straight to tuners** as paradox search spaces.
+
+## Old and new
+
+In the tables, `learner` is a learner, and `task` is a `TaskSubspace`.
+
+### Data and task
+
+| 0.2.2 | New |
+|---|---|
+| `TaskSubspace$new(data, formula, target_measure, hps, cat_hps)` | `as_task_subspace(data, target, direction, param_set, task_col, by)` |
+| `as_task_subspace(...)` | same name, new arguments (row above) |
+| `formula = y ~ (a + b) * c` | removed: `target = "y"`, `a` and `b` in `param_set`, `by = "c"` |
+| `data` (had to be a `data.table`) | `data` (`data.frame` or `data.table`, copied) |
+| `target_measure` | `target` and `direction` |
+| `hps` | `param_set`, with type, bounds and log scale of each |
+| `cat_hps` | `by` |
+| hyperparameters that exist only for some values of `cat_hps` (`NA` elsewhere) | not supported. Learn these values separately, each with its own table and `param_set`. |
+| column `task` (required) | `task_col = "task"`. **Without `task_col`, all rows count as one task.** |
+| `task$data`, `task$target_measure`, `task$hps`, `task$cat_hps` | `task$data`, `task$target`, `task$param_names`, `task$by` |
+
+### Learners and training
+
+| 0.2.2 | New |
+|---|---|
+| `LearnerSubspace` (exported base class) | not exported. Use one of the three learners. |
+| `LearnerSubspaceBox$new(task)` | `LearnerSubspaceBox$new()`, then `learner$train(task)` |
+| `LearnerSubspaceEllipsoid$new(task)` | `LearnerSubspaceEllipsoid$new()` |
+| `LearnerSubspacePolygon$new(task)` | `LearnerSubspaceParallelotope$new()` |
+| `train(q_val = )` | setting `top_frac`, roughly `1 - q_val` |
+| `train(q_val = 1)` (old default: only the best run of each task) | `top_frac = 1e-6` keeps the best run of each task. The new default is 0.1. |
+| `train(lambda = )` | removed. Use `max_outlier_frac`, the share of good runs that may be left out. No formula converts one into the other. |
+| `train(lambda = NULL)` (no outliers) | `max_outlier_frac = 0`. The new default is 0.1. |
+| `train(tasks = , exclude_tasks = )` | remove the rows before `as_task_subspace()`; to check a region on left-out tasks, use `resample_subspace()` |
+| `learner$task` | removed. Keep your own `task`. |
+| `learner$top_configs` | `task$top(top_frac)` |
+| `learner$result` | `coef(learner)`, `learner$bounds`, `learner$volume`, `learner$outliers` |
+| `result$coefficients` (`hyperparameter`, `min`, `max`) | `learner$bounds` (`parameter`, `lower`, `upper`) |
+| `result$A`, `result$b`, `result$used_hps` | `coef(learner)`: `A` (its column names are the hyperparameters), `b`, `centre` |
+| `result$status`, `result$objective_value` | removed |
+| `result$outliers`, `result$n_violations` | `learner$outliers`, `nrow(learner$outliers)` |
+| `result$xi_minus`, `result$xi_plus`, `result$slack_values` | removed. `learner$predict(data)$margin` says how far inside or outside a configuration is. |
+
+### Functions and methods
+
+| 0.2.2 | New |
+|---|---|
+| `coef(learner)` for a box: limits | `learner$bounds` |
+| `coef(learner, vectorize = TRUE)` | `coef(learner)`. The numbers differ, see below. |
+| `coef(learner)` for the other shapes (`hyperparameters`, `A`, `b`) | `coef(learner)` (`shape`, `A`, `b`, `centre`) |
+| `outliers(learner)` | field `learner$outliers` |
+| `augment(learner, regularize = )` (box and polygon) | setting `density = "top_runs"`, then `learner$as_sampler()` or `learner$as_design(n)`. Works for all shapes. There are no Beta parameters. To draw from the whole search space instead of a region, use `LearnerSubspaceDensity`. |
+| `autoplot(learner, select = )` | `autoplot(learner, parameters = )`, or `plot()` |
+| `autoplot(force = , wrap = , size_top = , size_all = )` | removed. Change the returned ggplot object. New arguments are `task` and `level`. |
+| `summary(learner)` (printed tables) | `summary(learner)` returns an object with `size`, `bounds` and `relations`, and for `LearnerSubspaceDensity` also `draws` |
+| `benchmark_data` (7500 rows) | `benchmark_data` is new (4200 rows, column `good`). `svm_runs` holds real runs. |
+
+New: `$predict()` (also as `predict()`), `$as_search_space()`, `$as_param_set()`,
+`$as_sampler()`, `$as_design()`, `resample_subspace()` and `tune_subspace()`. With a
+`by` column, result tables call its value `level`.
+
+**The numbers of `coef()` mean something else.** The old `A` and `b` applied to raw values.
+The new ones apply to `u`, the position of each value between the bounds of the search
+space, from 0 to 1. A box now spans -1 to 1 after `A u + b`, not 0 to 1. See
+`?coef.LearnerSubspace`.
+
+## One example, before and after
+
+Before, with 0.2.2. **This code is not run.**
+
+```text
+library(spacefinder)
+
+task <- TaskSubspace$new(
+  data = benchmark_data,
+  formula = auc ~ (learning_rate + max_depth) * optimizer
+)
+learner <- LearnerSubspaceBox$new(task)
+learner$train(q_val = 0.9, lambda = 0.1)
+
+coef(learner)
+outliers(learner)
+augment(learner)
+ggplot2::autoplot(learner)
+```
+
+After. `param_set` is new: write down the bounds and scales that you tune over.
+
+```{r}
+library(spacefinder)
+library(paradox)
+
+task <- as_task_subspace(
+  benchmark_data,
+  target = "auc",
+  direction = "maximize",
+  param_set = ps(
+    learning_rate = p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth = p_int(1, 20)
+  ),
+  task_col = "task",
+  by = "optimizer"
+)
+learner <- LearnerSubspaceBox$new(top_frac = 0.1, max_outlier_frac = 0.1)
+learner$train(task)
+
+learner$bounds
+head(learner$outliers)
+
+learner$param_set$values$density <- "top_runs"
+learner$train(task)
+set.seed(1)
+design <- learner$as_design(3, level = "Adam")
+data.table::rbindlist(design$transpose())
+```
+
+`$as_design()` returns a paradox `Design`. `$transpose()` gives the values on their
+original scale; `design$data` is what the mlr3 tuner `design_points` expects.
+
+```{r, eval = has_ggplot2, fig.alt = "One box per optimizer in the plane of learning rate and tree depth, with the good past runs inside and those left out."}
+plot(learner)
+```
+
+## Keep using the old version
+
+The old version is kept under the git tag `v0.2.2-legacy`.
+
+```r
+# install.packages("pak")
+pak::pak("NikoGerman/spacefinder@v0.2.2-legacy")
+```
+
+It needs an older CVXR: most of its functions fail with CVXR 1.9.3. To keep old and new
+side by side, install the old one into its own library, for example with an `renv`
+project.

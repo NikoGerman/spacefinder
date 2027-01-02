@@ -2,136 +2,138 @@
 % Please edit documentation in R/LearnerSubspaceBox.R
 \name{LearnerSubspaceBox}
 \alias{LearnerSubspaceBox}
-\title{Axis-aligned hyperrectangle subspace learner}
+\title{Learn a range for each hyperparameter}
 \description{
-Learns axis-aligned hyperrectangles (boxes with edges parallel to coordinate
-axes) that contain high-quality hyperparameter configurations.
+Learns a box: one lower and one upper limit per hyperparameter. This is the
+simplest region and the easiest to read. It cannot express that good values of
+one hyperparameter depend on another. \link{LearnerSubspaceEllipsoid} and
+\link{LearnerSubspaceParallelotope} can.
 }
 \details{
-\strong{Geometry:}
+The box should be small and still cover the good configurations of the past
+tasks. Up to \code{max_outlier_frac} of them may be left out, and the learner looks
+for the ones whose removal makes the box smallest. With one hyperparameter it
+always finds the smallest box. With more this would take too long, so it uses
+a fast search that usually finds the smallest box or one that is slightly
+larger. The result does not depend on chance or on the order of rows and
+columns.
 
-Fits a hyperrectangle defined by independent bounds per dimension:
-\deqn{S = \{x \in \mathbb{R}^p : l_i \leq x_i \leq u_i\}}
+A configuration that is left out but lies in the final box anyway does not
+count as an outlier. Every past task counts equally, no matter how many runs it
+has, so the share of rows left out can differ from \code{max_outlier_frac}.
 
-The transformation to unit hypercube is \eqn{y = Ax + b} where:
-\itemize{
-\item \eqn{A = \text{diag}(1/(u_i - l_i))} is diagonal (independent scaling)
-\item \eqn{b = -l/(u - l)} is the translation vector
-\item \eqn{x \in [l, u]} are points in the fitted subspace
-\item \eqn{y \in [0, 1]^p} are points in the unit hypercube
-}
+Limits of integer hyperparameters are whole numbers, and both belong to the
+box.
 
-\strong{Optimization (\code{lambda} specified):}
-\deqn{\min_{l,u,\xi} \frac{\lambda}{2}\|u-l\|_2^2 + \frac{1}{2n}\sum_t(\xi_t^- + \xi_t^+)}
-subject to: \eqn{l - \xi_t^- \leq x^{(t)} \leq u + \xi_t^+}, \eqn{\xi_t^-, \xi_t^+ \geq 0}
-
-Regularization parameter \eqn{\lambda} controls subspace size: larger values
-produce smaller subspaces with more outliers. Slack variables \eqn{\xi_t^-, \xi_t^+}
-allow configurations to violate bounds.
-
-Uses ECOS solver. Special handling for univariate case (\eqn{p=1}).
-
-\strong{Simple mode (\code{lambda = NULL}):}
-
-Uses coordinate-wise min/max: \eqn{l_i = \min_t x_i^{(t)}}, \eqn{u_i = \max_t x_i^{(t)}}
-
-No outliers are possible in this mode (hard constraints).
-
-\strong{Key Properties:}
-\itemize{
-\item Most interpretable: bounds directly specify valid ranges
-\item Fastest: O(np) with diagonal matrices
-\item Best for independent hyperparameters
-\item Cannot capture correlations between hyperparameters
-\item Transformation matrix A is always diagonal
-}
-
-\strong{Comparison with other learners:}
-\itemize{
-\item \strong{Box}: Axis-aligned only, fastest, most interpretable
-\item \strong{Polygon}: Can rotate (L-infinity norm), maintains sharp corners
-\item \strong{Ellipsoid}: Can rotate (L2 norm), smooth boundaries, most flexible
-}
+See \link{LearnerSubspace} for more on the settings, the results and how to copy and
+save a learner.
 }
 \examples{
-\dontrun{
-# Create task and learner
-task <- TaskSubspace$new(data, target_measure = "accuracy",
-                         hps = c("learning_rate", "max_depth"))
-learner <- LearnerSubspaceBox$new(task)
+# 5228 real tuning runs of a support vector machine on 28 data sets
+task <- as_task_subspace(
+  svm_runs,
+  target = "auc",
+  direction = "maximize",
+  param_set = paradox::ps(
+    cost = paradox::p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = paradox::p_dbl(2^-10, 2^10, logscale = TRUE)
+  ),
+  task_col = "task"
+)
+learner <- LearnerSubspaceBox$new(top_frac = 0.1, max_outlier_frac = 0.1)
+learner$train(task)
+learner
 
-# Simple min/max bounds (no regularization)
-learner$train(q_val = 0.9, lambda = NULL)
-coef(learner)
+# covering all good configurations takes almost the whole search space
+strict <- LearnerSubspaceBox$new(max_outlier_frac = 0)
+strict$train(task)
+strict$volume
 
-# Regularized optimization
-learner$train(q_val = 0.9, lambda = 0.1)
-result <- learner$result
-print(result$coefficients)  # Bounds per hyperparameter
-print(result$n_violations)  # Number of outliers
-print(result$outliers)      # Outlier indices
+# the good configurations outside the box
+head(learner$outliers)
 
-# With categorical hyperparameters
-task <- TaskSubspace$new(data, target_measure = "accuracy",
-                         hps = c("learning_rate", "max_depth"),
-                         cat_hps = "optimizer")
-learner <- LearnerSubspaceBox$new(task)
-learner$train(q_val = 0.95, lambda = 0.05)
-coef(learner)  # Returns separate bounds per optimizer
+# is a new configuration in the box?
+learner$predict(data.frame(cost = c(10, 0.001), gamma = c(0.1, 100)))
 
-# Get transformation matrices (y = Ax + b)
-coef(learner, vectorize = TRUE)  # Returns A (diagonal), b
-
-# Check which configs are in the subspace
-bounds <- coef(learner)
-in_subspace <- learner$task$data[
-  learning_rate >= bounds[hyperparameter == "learning_rate"]$min &
-  learning_rate <= bounds[hyperparameter == "learning_rate"]$max &
-  max_depth >= bounds[hyperparameter == "max_depth"]$min &
-  max_depth <= bounds[hyperparameter == "max_depth"]$max
-]
-}
-
+# a search space for any tuner, with the narrower limits
+learner$as_search_space()
 }
 \seealso{
-\code{\link{LearnerSubspace}} for inherited methods and general workflow.
-\code{\link{LearnerSubspacePolygon}} for oriented hyperrectangles.
-\code{\link{LearnerSubspaceEllipsoid}} for ellipsoids.
-\code{\link{coef.LearnerSubspaceBox}} for extracting fitted parameters.
-\code{\link{augment.LearnerSubspaceBox}} for adding density parameters.
+\link{LearnerSubspaceEllipsoid} and \link{LearnerSubspaceParallelotope} for the
+other shapes, \code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=resample_subspace]{resample_subspace()}}
+to check the region. \code{vignette("choose-a-region", package = "spacefinder")}
+compares the shapes.
 }
 \section{Super class}{
-\code{\link[spacefinder:LearnerSubspace]{spacefinder::LearnerSubspace}} -> \code{LearnerSubspaceBox}
+\code{\link[spacefinder:LearnerSubspace]{LearnerSubspace}} -> \code{LearnerSubspaceBox}
 }
 \section{Methods}{
 \subsection{Public methods}{
-\itemize{
-\item \href{#method-LearnerSubspaceBox-clone}{\code{LearnerSubspaceBox$clone()}}
+  \itemize{
+    \item \href{#method-LearnerSubspaceBox-initialize}{\code{LearnerSubspaceBox$new()}}
+    \item \href{#method-LearnerSubspaceBox-clone}{\code{LearnerSubspaceBox$clone()}}
+  }
 }
-}
-\if{html}{\out{
-<details open><summary>Inherited methods</summary>
+\if{html}{\out{<details><summary>Inherited methods</summary>
 <ul>
-<li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="initialize"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-initialize'><code>spacefinder::LearnerSubspace$initialize()</code></a></span></li>
-<li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="train"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-train'><code>spacefinder::LearnerSubspace$train()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_design"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_design'><code>LearnerSubspace$as_design()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_param_set"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_param_set'><code>LearnerSubspace$as_param_set()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_sampler"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_sampler'><code>LearnerSubspace$as_sampler()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="as_search_space"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-as_search_space'><code>LearnerSubspace$as_search_space()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="predict"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-predict'><code>LearnerSubspace$predict()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="print"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-print'><code>LearnerSubspace$print()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="spacefinder" data-topic="LearnerSubspace" data-id="train"><a href='../../spacefinder/html/LearnerSubspace.html#method-LearnerSubspace-train'><code>LearnerSubspace$train()</code></a></span></li>
 </ul>
-</details>
-}}
+</details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LearnerSubspaceBox-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-LearnerSubspaceBox-initialize}{}}}
+\subsection{\code{LearnerSubspaceBox$new()}}{
+  Create a learner.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspaceBox$new(
+  top_frac = 0.1,
+  max_outlier_frac = 0.1,
+  min_width = 0.01,
+  density = "uniform"
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{top_frac}}{(\code{numeric(1)}) Share of the best configurations of each
+past task to learn from, between 1e-6 and 1.}
+      \item{\code{max_outlier_frac}}{(\code{numeric(1)}) Largest share of these
+configurations that the box may leave out, between 0 (none) and 0.5.}
+      \item{\code{min_width}}{(\code{numeric(1)}) Smallest width of the box per
+hyperparameter, as a share of its range, between 1e-4 and 1.}
+      \item{\code{density}}{(\code{character(1)}) How \verb{$as_sampler()} and \verb{$as_design()} draw:
+\code{"uniform"} (evenly) or \code{"top_runs"} (half of the configurations close to
+past top runs). See the section "Density" of \link{LearnerSubspace}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-LearnerSubspaceBox-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-LearnerSubspaceBox-clone}{}}}
-\subsection{Method \code{clone()}}{
-The objects of this class are cloneable with this method.
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{LearnerSubspaceBox$clone(deep = FALSE)}\if{html}{\out{</div>}}
+\subsection{\code{LearnerSubspaceBox$clone()}}{
+  The objects of this class are cloneable with this method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LearnerSubspaceBox$clone(deep = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deep}}{Whether to make a deep clone.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{deep}}{Whether to make a deep clone.}
-}
-\if{html}{\out{</div>}}
-}
-}
 }

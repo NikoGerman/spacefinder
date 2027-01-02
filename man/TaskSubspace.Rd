@@ -2,168 +2,191 @@
 % Please edit documentation in R/TaskSubspace.R
 \name{TaskSubspace}
 \alias{TaskSubspace}
-\title{Subspace task definition}
+\title{Past tuning results to learn a search region from}
+\value{
+A \code{TaskSubspace} object.
+}
 \description{
-R6 class for defining hyperparameter optimization tasks. Encapsulates
-benchmark data with hyperparameter configurations and performance measures,
-providing a standardized interface for subspace learners.
-}
-\details{
-\strong{Overview:}
+A \code{TaskSubspace} holds the results of past tuning runs together with what is
+needed to learn from them: the performance column and its direction, the
+search space, and optionally a column that identifies the task of each run
+and a categorical column that splits the data into separate regions.
 
-A subspace task combines:
-\itemize{
-\item Benchmark data with hyperparameter configurations and performance measures
-\item Specification of which columns are hyperparameters (continuous and categorical)
-\item Target performance measure to optimize
-}
-
-\strong{Data Requirements:}
-
-The input \code{data.table} must contain:
-\itemize{
-\item A \code{task} column identifying different tasks/datasets
-\item A target measure column (e.g., "auc", "accuracy", "rmse")
-\item One or more numeric hyperparameter columns
-\item Optionally, one categorical hyperparameter column
-}
-
-\strong{Initialization Modes:}
-
-\strong{Mode 1: Explicit specification}
-\preformatted{
-task <- TaskSubspace$new(
-  data = benchmark_data,
-  target_measure = "accuracy",
-  hps = c("learning_rate", "max_depth"),
-  cat_hps = "optimizer"
-)
-}
-
-\strong{Mode 2: Formula interface}
-\preformatted{
-task <- TaskSubspace$new(
-  data = benchmark_data,
-  formula = accuracy ~ (learning_rate + max_depth) * optimizer
-)
-}
-
-The formula syntax is: \code{target ~ (hp1 + hp2 + ...) * cat_hp}
-\itemize{
-\item Left-hand side: target measure
-\item Right-hand side before \code{*}: continuous hyperparameters
-\item Right-hand side after \code{*}: categorical hyperparameter (optional)
-}
-
-\strong{Categorical Hyperparameters:}
-
-Currently supports at most one categorical hyperparameter. When specified,
-learners will fit separate subspaces for each categorical level.
+The data are copied at construction and every input is checked there. The
+object cannot be changed afterwards.
 }
 \examples{
-\dontrun{
-# Explicit specification
 task <- TaskSubspace$new(
-  data = benchmark_data,
-  target_measure = "auc",
-  hps = c("learning_rate", "max_depth", "min_samples_split")
+  benchmark_data,
+  target = "auc",
+  direction = "maximize",
+  param_set = paradox::ps(
+    learning_rate = paradox::p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth = paradox::p_int(1, 20)
+  ),
+  task_col = "task",
+  by = "optimizer"
 )
-
-# With categorical hyperparameter
-task <- TaskSubspace$new(
-  data = benchmark_data,
-  target_measure = "accuracy",
-  hps = c("learning_rate", "max_depth"),
-  cat_hps = "optimizer"
-)
-
-# Formula interface
-task <- TaskSubspace$new(
-  data = benchmark_data,
-  formula = auc ~ (learning_rate + max_depth) * optimizer
-)
-
-# Use with learner
-learner <- LearnerSubspaceBox$new(task)
-learner$train(q_val = 0.9)
-}
-
+task
+head(task$top(0.1))
 }
 \seealso{
-\code{\link{LearnerSubspace}} for the base learner class.
-\code{\link{LearnerSubspaceBox}} for axis-aligned hyperrectangles.
-\code{\link{LearnerSubspacePolygon}} for oriented hyperrectangles.
-\code{\link{LearnerSubspaceEllipsoid}} for ellipsoids.
+\code{\link[=as_task_subspace]{as_task_subspace()}}, which creates it, also from 'mlr3' tuning.
+\link{LearnerSubspace} learns a region from it.
 }
-\section{Public fields}{
-\if{html}{\out{<div class="r6-fields">}}
-\describe{
-\item{\code{data}}{A \code{data.table} containing hyperparameter configurations,
-performance measures, and task identifiers. Must have a \code{task} column.}
+\section{Active bindings}{
+  \if{html}{\out{<div class="r6-active-bindings">}}
+  \describe{
+    \item{\code{data}}{(\code{data.table}) A copy of the data, so that changing it by
+reference leaves the task unchanged. Read-only.}
 
-\item{\code{target_measure}}{Character string specifying the performance measure
-column name (e.g., "auc", "accuracy", "rmse")}
+    \item{\code{param_set}}{(\code{ParamSet}) A clone of the search space. Read-only.}
 
-\item{\code{hps}}{Character vector of continuous hyperparameter column names}
+    \item{\code{target}}{(\code{character(1)}) Name of the performance column. Read-only.}
 
-\item{\code{cat_hps}}{Character string specifying the categorical hyperparameter
-column name (optional, currently limited to one)}
-}
-\if{html}{\out{</div>}}
+    \item{\code{direction}}{(\code{character(1)}) \code{"maximize"} or \code{"minimize"}.
+Read-only.}
+
+    \item{\code{task_col}}{(\code{character(1)} or \code{NULL}) Name of the task column.
+Read-only.}
+
+    \item{\code{by}}{(\code{character(1)} or \code{NULL}) Name of the categorical column.
+Read-only.}
+
+    \item{\code{param_names}}{(\code{character()}) Names of the hyperparameters.
+Read-only.}
+
+    \item{\code{task_names}}{(\code{character()} or \code{NULL}) The tasks in the data, \code{NULL}
+without \code{task_col}. Factors keep the order of their levels, other
+columns are sorted. Read-only.}
+
+    \item{\code{levels}}{(\code{character()} or \code{NULL}) The values of \code{by} in the data,
+ordered like \code{task_names}, or \code{NULL} without \code{by}. Read-only.}
+
+    \item{\code{n_configs}}{(\code{integer(1)}) Number of rows in the data. Read-only.}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
-\itemize{
-\item \href{#method-TaskSubspace-new}{\code{TaskSubspace$new()}}
-\item \href{#method-TaskSubspace-clone}{\code{TaskSubspace$clone()}}
-}
+  \itemize{
+    \item \href{#method-TaskSubspace-initialize}{\code{TaskSubspace$new()}}
+    \item \href{#method-TaskSubspace-top}{\code{TaskSubspace$top()}}
+    \item \href{#method-TaskSubspace-print}{\code{TaskSubspace$print()}}
+    \item \href{#method-TaskSubspace-clone}{\code{TaskSubspace$clone()}}
+  }
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-TaskSubspace-new"></a>}}
-\if{latex}{\out{\hypertarget{method-TaskSubspace-new}{}}}
-\subsection{Method \code{new()}}{
-Create a new task instance
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{TaskSubspace$new(
+\if{html}{\out{<a id="method-TaskSubspace-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-TaskSubspace-initialize}{}}}
+\subsection{\code{TaskSubspace$new()}}{
+  Create a task from a table of past tuning runs.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TaskSubspace$new(
   data,
-  formula = NULL,
-  target_measure = NULL,
-  hps = NULL,
-  cat_hps = NULL
-)}\if{html}{\out{</div>}}
+  target,
+  direction,
+  param_set,
+  task_col = NULL,
+  by = NULL
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{data}}{(\code{data.frame} or \code{data.table}) One row per evaluated
+configuration and one column per hyperparameter in \code{param_set}, on the
+original scale (not logged). Further columns are kept. It must have at
+least one row and no column named \code{.weight}, \code{.row}, \code{.task} or \code{.level}.}
+      \item{\code{target}}{(\code{character(1)}) Numeric column with the performance of each
+configuration. All values must be finite, so remove failed runs first.}
+      \item{\code{direction}}{(\code{character(1)}) \code{"maximize"} or \code{"minimize"}. There is
+no default.}
+      \item{\code{param_set}}{(\code{ParamSet}) Bounded \code{paradox::p_dbl()} and
+\code{paradox::p_int()} parameters, optionally with \code{logscale = TRUE}. All
+values in \code{data} must lie within the bounds.}
+      \item{\code{task_col}}{(\code{character(1)} or \code{NULL}) Character, factor or integer
+column that identifies the past task of each row. With \code{NULL}, all rows
+belong to one task.}
+      \item{\code{by}}{(\code{character(1)} or \code{NULL}) Character, factor or logical column.
+One region is learned for each of its values.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{data}}{A data.table containing task performance data}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-TaskSubspace-top"></a>}}
+\if{latex}{\out{\hypertarget{method-TaskSubspace-top}{}}}
+\subsection{\code{TaskSubspace$top()}}{
+  The best configurations of each task, and of each value of \code{by}.
 
-\item{\code{formula}}{Formula specification (optional)}
-
-\item{\code{target_measure}}{Name of the performance measure column}
-
-\item{\code{hps}}{Character vector of continuous hyperparameter names}
-
-\item{\code{cat_hps}}{Character vector of categorical hyperparameter names (optional)}
+From a group of \code{n} rows, the best \code{max(1, ceiling(top_frac * n))} are
+kept. Rows with equal results at this cut-off are either all kept or all
+left out, whichever comes closer to this number, so the result does not
+depend on the row order. The rows with the best result always stay. If
+many rows share it, the result is larger than \code{top_frac} suggests.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TaskSubspace$top(top_frac = 0.1)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{top_frac}}{(\code{numeric(1)}) Share of each group to keep, in (0, 1].}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A \code{data.table} with the selected rows in their original order, all
+columns of the data and a column \code{.weight}. Within each value of \code{by}
+(or overall without \code{by}), the weights sum to 1 and every task that has
+rows there has the same total weight.
+  }
 }
-\if{html}{\out{</div>}}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-TaskSubspace-print"></a>}}
+\if{latex}{\out{\hypertarget{method-TaskSubspace-print}{}}}
+\subsection{\code{TaskSubspace$print()}}{
+  Print a short summary.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TaskSubspace$print(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{Ignored.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The task, invisibly.
+  }
 }
-}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-TaskSubspace-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-TaskSubspace-clone}{}}}
-\subsection{Method \code{clone()}}{
-The objects of this class are cloneable with this method.
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{TaskSubspace$clone(deep = FALSE)}\if{html}{\out{</div>}}
+\subsection{\code{TaskSubspace$clone()}}{
+  The objects of this class are cloneable with this method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TaskSubspace$clone(deep = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deep}}{Whether to make a deep clone.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{deep}}{Whether to make a deep clone.}
-}
-\if{html}{\out{</div>}}
-}
-}
 }

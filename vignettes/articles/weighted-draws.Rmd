@@ -1,0 +1,397 @@
+---
+title: "Weighted draws and similar tasks"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+mbo_packages <- c("mlr3mbo", "mlr3learners", "DiceKriging", "rgenoud", "ranger")
+has_mbo <- all(vapply(mbo_packages, requireNamespace, logical(1), quietly = TRUE))
+```
+
+Two things on this page:
+
+* **Weighted draws:** search the whole space, but try good areas of past tasks more often.
+* **Similar tasks:** let past tasks that behave like your new data set count more.
+
+Words used here: a **run** is one configuration (one value for each hyperparameter) with
+its result. A **task** is one past tuning problem, usually one data set. The **top runs**
+are the best 10% of the runs of each task.
+
+## Region or weights
+
+A **region** is a part of the search space. The tuner stays inside it, so a value outside
+is never tried. `LearnerSubspaceDensity` learns no region. It only changes how often each
+area is **drawn** (picked at random):
+
+* 75% of the draws lie close to one of the top runs,
+* 25% are spread evenly over the whole search space. This share is the setting `explore`.
+
+Here are both for `svm_runs`, real runs of a support vector machine on 28 data sets.
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+
+svm_space <- ps(cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+  gamma = p_dbl(2^-10, 2^10, logscale = TRUE))
+svm_past <- as_task_subspace(svm_runs, target = "auc", direction = "maximize",
+  param_set = svm_space, task_col = "task")
+box <- LearnerSubspaceBox$new()$train(svm_past)
+weighted <- LearnerSubspaceDensity$new()$train(svm_past)
+weighted
+```
+
+```{r, fig.alt = "A box in the plane of cost and gamma on log scales. It leaves out the left part of the search space. Top runs there are marked as left out."}
+plot(box)
+```
+
+```{r, fig.alt = "The same plane shaded by how often weighted draws go there. The whole square is shaded at least lightly; the shading is darkest at high cost and low gamma. All top runs are shown."}
+plot(weighted)
+```
+
+The box cuts off the orange runs. The weighted draws leave out no top run and rule out
+nothing. `$predict()` says how often a configuration is drawn, compared with even draws
+(1 means as often):
+
+```{r}
+weighted$predict(data.frame(cost = c(200, 0.001), gamma = c(0.002, 100)))
+```
+
+## Use the weights
+
+The examples tune a decision tree (rpart) on `sonar`, a data set that comes with mlr3.
+The past runs are in `tree_runs.rds`, real rpart runs from OpenML (see
+[A complete example](complete-example.html) for the source and the file).
+
+We put `cp` on a **log scale** (equal ratios are equal steps), because its useful values
+are small. The past runs were drawn evenly from 0 to 1, so very few have a small `cp`.
+A log scale cannot start at 0. We start at 0.0001 and move the runs below it up to that
+value.
+
+```{r}
+runs <- as.data.table(readRDS("tree_runs.rds"))
+c(runs = nrow(runs), moved = sum(runs$cp < 1e-4), cp_below_0.01 = sum(runs$cp < 0.01))
+runs[, cp := pmax(cp, 1e-4)]
+
+space <- ps(cp = p_dbl(1e-4, 1, logscale = TRUE), maxdepth = p_int(1, 30),
+  minbucket = p_int(1, 60), minsplit = p_int(1, 60))
+past <- as_task_subspace(runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+learner <- LearnerSubspaceDensity$new()$train(past)
+```
+
+So the past tasks say little about `cp` below 0.01.
+
+### Random search
+
+`$as_design(n)` returns `n` configurations. The tuner `design_points` evaluates them.
+
+```{r, message = FALSE}
+library(mlr3)
+library(mlr3tuning)
+lgr::get_logger("mlr3")$set_threshold("warn")
+lgr::get_logger("bbotk")$set_threshold("warn")
+
+make_instance <- function(search_space, budget = trm("none")) {
+  ti(tsk("sonar"), lrn("classif.rpart", predict_type = "prob"), rsmp("cv", folds = 3),
+    msr("classif.auc"), search_space = search_space, terminator = budget)
+}
+
+set.seed(1)
+instance <- make_instance(space)
+invisible(tnr("design_points", design = learner$as_design(10)$data)$optimize(instance))
+instance$result_x_domain
+instance$result_y
+```
+
+### Hyperband
+
+**Hyperband** tries many configurations with a small **budget** and gives only the best
+ones a larger one. It takes the draws from a **sampler**. The budget here is `xval`
+(internal cross-validation of rpart). It does not change the tree. It only keeps the
+example fast. With your own model, use for example the number of training rounds.
+
+```{r, message = FALSE}
+library(mlr3hyperband)
+budget_space <- c(space, ps(xval = p_int(1, 8, tags = "budget")))
+set.seed(1)
+instance <- make_instance(budget_space)
+invisible(tnr("hyperband", eta = 2, sampler = learner$as_sampler())$optimize(instance))
+as.data.table(instance$archive)[, .N, keyby = xval]
+instance$result_y
+```
+
+### The start of Bayesian optimisation
+
+**Bayesian optimisation** fits a model to the results so far and uses it to choose the
+next configuration. Evaluate some weighted draws first. The tuner then goes on in the
+whole space. With its default settings, mlr3mbo also needs the packages mlr3learners,
+DiceKriging, rgenoud and ranger.
+
+```{r mbo, message = FALSE, eval = has_mbo}
+library(mlr3mbo)
+set.seed(1)
+instance <- make_instance(space, trm("evals", n_evals = 15))
+instance$eval_batch(learner$as_design(8)$data)
+invisible(tnr("mbo")$optimize(instance))
+instance$result_y
+```
+
+```{r, echo = FALSE, results = "asis"}
+if (!has_mbo) {
+  cat("*The result is not shown: some of these packages were missing when this page was built.*")
+}
+```
+
+### Why a search space cannot carry weights
+
+A search space (a paradox `ParamSet`) says which values are **allowed**. It does not say
+how often to try them. With a search space, the tuner decides that. So
+`$as_search_space()` of this learner returns your original space, and says so:
+
+```{r}
+invisible(learner$as_search_space())
+```
+
+Use `$as_design()` or `$as_sampler()`, as above.
+
+## Similar tasks count more
+
+So far every past task counts the same. But some may behave like your new data set and
+others not. `task_similarity()` finds this out from a few tries on the new data set:
+
+1. Try 5 weighted draws.
+2. For each past task, predict from its runs how good these 5 configurations are.
+3. A past task that puts them into the same order, from bad to good, gets more weight.
+4. Train again with the weights, draw 5 more, and repeat with all tries so far.
+
+The first 5 tries:
+
+```{r}
+set.seed(1)
+learner <- LearnerSubspaceDensity$new()$train(past)
+instance <- make_instance(space)
+instance$eval_batch(learner$as_design(5)$data)
+tries <- as.data.table(instance$archive, unnest = "x_domain")
+tries[, .(cp = x_domain_cp, maxdepth, minbucket, minsplit, auc = classif.auc)]
+```
+
+`task_similarity()` takes the mlr3 instance as it is. If the past runs have a `by` column
+and you tune for one of its values only, say which one with `level`, for example
+`task_similarity(past, instance, level = "SGD")`:
+
+```{r}
+similar <- task_similarity(past, instance)
+head(similar[order(-weight, task)], 8)
+tail(similar[order(-weight, task)], 3)
+c(past_tasks = nrow(similar), with_weight_1 = sum(similar$weight == 1))
+```
+
+How to read the table:
+
+* `agreement` is the share of pairs of tries that the past task puts in the right order.
+  1 is the same order, 0.5 is no better than chance, 0 is the opposite order.
+* `weight` compares with the best past task. The best one has weight 1. The more pairs can
+  be compared, the more the weights differ.
+
+Even the best past task only reaches an agreement of `r round(max(similar$agreement), 2)`.
+Five tries say little: they give only 10 pairs, and pairs of trees with exactly the same
+AUC are not counted.
+
+**The weights are relative.** At least one task always has weight 1, even if no past task is
+similar. So look at `agreement` too. If the best value is near 0.5, no past task predicts
+your tries better than chance.
+
+Now three more rounds:
+
+```{r}
+# how many equally weighted tasks the weights correspond to
+counts_like <- function(w) sum(w)^2 / sum(w^2)
+
+rounds <- list()
+for (round in 2:4) {
+  similar <- task_similarity(past, instance)
+  learner$train(past, weights = similar)
+  instance$eval_batch(learner$as_design(5)$data)
+  rounds[[round]] <- data.table(round = round, tries_before = 5 * (round - 1),
+    best_agreement = max(similar$agreement), median_agreement = median(similar$agreement),
+    tasks_count_like = counts_like(similar$weight),
+    best_auc_after = max(instance$archive$data$classif.auc))
+}
+knitr::kable(rbindlist(rounds), digits = 3)
+```
+
+`tries_before` is the number of tries that the weights of this round came from.
+The best agreement stays low in all three rounds, so no past task predicts `sonar` well.
+`tasks_count_like` falls in this table: with more tries, the weights usually differ more, so
+fewer past tasks carry them. It does not fall every time, because the agreements change,
+too. The learner prints this number as well. Here it is after all 20 tries:
+
+```{r}
+learner$train(past, weights = task_similarity(past, instance))
+learner
+```
+
+This is **one run on one small data set**. It shows how the loop works. It does not show
+that the weights helped here. For that, see the tests below.
+
+## Weights from your own knowledge
+
+You may know which past data sets resemble yours. Give a named vector with **one value
+for every past task**. Only the ratios matter. A weight of 0 drops a task.
+
+```{r}
+own <- setNames(rep(0.2, length(past$task_names)), past$task_names)
+# only an example: suppose these three were most like your data
+own[c("banknote-authentication", "steel-plates-fault", "MagicTelescope")] <- 1
+learner$train(past, weights = own)
+learner
+```
+
+Weights work for every learner, also for regions, for example
+`LearnerSubspaceBox$new()$train(past, weights = own)`.
+
+## What our tests say
+
+The numbers come from two studies on real tuning runs of the OpenML Random Bot (Kühn et
+al., 2018). For each algorithm, one data set was left out and the learner was trained on
+the others. A **random forest** fitted to the runs of the left-out data set then stood in
+for real training. Data sets that the forest described badly were dropped. The scripts
+and results are in the folder
+[`data-raw`](https://github.com/NikoGerman/spacefinder/tree/main/data-raw) of the package
+repository.
+
+**Regret** is the gap to the best value found, divided by the gap between that best value
+and a typical (median) past run. 0 is best, 1 is no better than typical. Lower is better.
+
+### Weighted draws against regions
+
+Random draws, mean regret over all pairs of algorithm and data set:
+
+```{r}
+study <- as.data.table(read.csv("../../data-raw/weighted_study.csv.gz"))
+study <- study[left_out == FALSE, .(regret = mean(regret)),
+  by = .(algorithm, task, way, n_evals)]
+draws <- c(random_full = "whole space", random_box = "box, even",
+  random_box_top = "box, top_runs", random_kernel75 = "weighted draws")
+draw_table <- function(data) {
+  wide <- dcast(data[way %in% names(draws)],
+    factor(draws[way], draws) ~ n_evals, value.var = "regret", fun.aggregate = mean)
+  setnames(wide, 1, "way")
+  knitr::kable(wide, digits = 3)
+}
+draw_table(study)
+c(pairs = uniqueN(study[, .(algorithm, task)]))
+```
+
+The column names are the number of configurations. Weighted draws are **as good as the best
+region, not clearly better** (the box was the only region shape in this study). Their lower
+mean after 20 and 30 draws disappears on the 62 pairs that were not used in our earlier
+tests.
+
+XGBoost is practically missing: the forest described only one of its data sets well. The
+pairs per algorithm:
+
+```{r}
+unique(study[, .(algorithm, task)])[, .N, by = algorithm][order(-N)]
+```
+
+Random forests (`ranger`) are a hard case, because good settings differ between data sets:
+
+```{r}
+draw_table(study[algorithm == "ranger"])
+c(data_sets = uniqueN(study[algorithm == "ranger", task]))
+```
+
+Both boxes have a higher mean regret than the whole space at all four numbers. Weighted
+draws do not. But they are clearly better only after 20 draws, and with half of the draws
+even instead of a quarter there was no gain. These are only
+`r uniqueN(study[algorithm == "ranger", task])` data sets, so read this with care.
+
+### Do similar tasks help?
+
+Here each way made 20 draws. Either all past tasks counted the same (`equal`), or the
+weights of `task_similarity()` were updated after every 5 draws (`similar`). We chose the
+formula on 78 pairs. The table shows only the **other 62 pairs**, each 25 times:
+
+```{r}
+check <- as.data.table(read.csv("../../data-raw/similarity_check.csv.gz"))
+check[, learner := factor(learner, c("box", "box_top", "weighted"),
+  c("box, even", "box, top_runs", "weighted draws"))]
+pairs <- dcast(check, learner + n_evals + algorithm + task ~ similar, value.var = "regret")
+setnames(pairs, c("FALSE", "TRUE"), c("equal", "similar"))
+knitr::kable(pairs[n_evals > 5, .(equal = mean(equal), similar = mean(similar),
+  share_better = mean(similar < equal)), by = .(learner, draws = n_evals)], digits = 3)
+```
+
+* **Weights for similar tasks help regions.** For both boxes, the mean regret after 20
+  draws falls by about 0.01. The 95% intervals of these gains do not contain 0.
+* **For weighted draws the gain is smaller** and not certain: the interval after 20 draws
+  is -0.001 to 0.009. They cover the whole space anyway, so they lose less when the past
+  tasks do not fit.
+* **The gain is small for most pairs** (the median is below 0.002). It is large for a few.
+  The 62 pairs come from four algorithms: the elastic net, decision trees and two kinds of
+  support vector machines.
+
+### The description of a data set did not help
+
+An obvious idea is to call data sets similar if they have a similar size, number of
+features and class balance. We tried this (`size_1` and `size_05` are two strengths of the
+weighting). These are all pairs for which these facts were available:
+
+```{r}
+sim <- as.data.table(read.csv("../../data-raw/similarity_study.csv.gz"))
+with_size <- unique(sim[way == "size_1", .(algorithm, task)])
+size <- sim[with_size, on = c("algorithm", "task")][way %in% c("equal", "size_1", "size_05")]
+knitr::kable(dcast(size, way ~ n_evals, value.var = "regret", fun.aggregate = mean),
+  digits = 3)
+c(pairs = nrow(with_size))
+```
+
+Neither was better than equal weights after 20 draws. So `task_similarity()` uses only
+results.
+
+### Bayesian optimisation
+
+Here some configurations were evaluated first, then Bayesian optimisation went on in the
+whole space (first study, mean regret):
+
+```{r}
+starts <- c(mbo_full = "no past runs", mbo_start_box = "start in the box (top_runs)",
+  mbo_start_kernel = "start with weighted draws")
+bo <- study[way %in% names(starts)]
+knitr::kable(dcast(bo, factor(starts[way], starts) ~ n_evals, value.var = "regret",
+  fun.aggregate = mean), digits = 3, col.names = c("way", "5", "10", "20", "30"))
+```
+
+Against Bayesian optimisation without past runs, after 20 evaluations:
+
+```{r}
+wide <- dcast(bo[n_evals == 20], algorithm + task ~ way, value.var = "regret")
+knitr::kable(rbindlist(lapply(names(starts)[-1], function(w) {
+  gain <- wide$mbo_full - wide[[w]]
+  data.table(way = starts[[w]], clearly_better = sum(gain > 0.05),
+    clearly_worse = sum(gain < -0.05), median_gain = median(gain), pairs = length(gain))
+})), digits = 3)
+```
+
+Weighted draws are a start like the box. They helped early. After 20 evaluations the
+typical (median) gain is close to 0, although a few data sets still gain, which lowers
+the mean. Weighted draws were not better than the start in the box.
+
+## Limits
+
+* A **forest stood in for real training** in all tests. Real training is noisier.
+* **Two good areas far apart are partly smoothed together.** How widely the draws spread
+  around a top run depends on all top runs together. The space between two areas can get
+  more draws than it deserves. See the [example](questions.html#several-good-areas).
+* **One past task always wins.** The weights cannot say that no task is similar. Check
+  `agreement`.
+* With **few tries the weights say little**. With 2 or 3, do not rely on them.
+* `resample_subspace()` and `tune_subspace()` do not use weights.
+
+Next: [when does a region help?](when-it-helps.html)

@@ -1,0 +1,234 @@
+---
+title: "A complete example"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+  dpi = 96, out.width = "100%")
+data.table::setDTthreads(2)
+set.seed(1)
+```
+
+This page goes from past tuning runs to tuning a new data set, and then checks whether
+it was worth it. The model is a **decision tree** (rpart). The short answer for this
+example: the region helps a little, and never does worse. But a well-chosen log scale
+for `cp`, which needs no past runs, does about as well.
+
+## The past runs
+
+`tree_runs.rds` holds real runs of rpart on `r nrow(readRDS("tree_runs.rds")) |> format(big.mark = ",")`
+configurations across 33 data sets from OpenML. They were drawn at random by the OpenML
+Random Bot (Kühn et al., 2018; the full citation is on the help page `?svm_runs`), and are
+free to use under the CC BY licence. To run this page yourself, download its data files
+from [the package repository](https://github.com/NikoGerman/spacefinder/tree/main/vignettes/articles).
+
+```{r, message = FALSE}
+library(spacefinder)
+library(paradox)
+library(data.table)
+
+runs <- as.data.table(readRDS("tree_runs.rds"))
+head(runs, 3)
+```
+
+The **search space** lists the hyperparameters and their limits. We use the one of the
+original study, all on a linear scale:
+
+| Hyperparameter | Range | What it does in rpart |
+|---|---|---|
+| `cp` | 0 to 1 | a split must improve the fit at least this much; large values give tiny trees |
+| `maxdepth` | 1 to 30 | largest number of splits on the way to a leaf |
+| `minbucket` | 1 to 60 | smallest number of rows in a leaf |
+| `minsplit` | 1 to 60 | smallest number of rows needed to split |
+
+```{r}
+space <- ps(cp = p_dbl(0, 1), maxdepth = p_int(1, 30), minbucket = p_int(1, 60),
+  minsplit = p_int(1, 60))
+past <- as_task_subspace(runs, target = "auc", direction = "maximize",
+  param_set = space, task_col = "task")
+```
+
+## Learn a region
+
+For each data set, spacefinder takes the best 10% of the runs and draws a shape around
+them. A **box** is one range per hyperparameter.
+
+```{r}
+box <- LearnerSubspaceBox$new()$train(past)
+box
+```
+
+The box keeps only small values of `cp`. The other three hyperparameters keep their
+whole range, or nearly so.
+
+```{r, fig.height = 3.6, fig.alt = "maxdepth against cp. A narrow blue rectangle covers cp from 0 to about 0.08 and nearly all depths. Blue top runs fill it, orange runs left out lie to the right."}
+plot(box, parameters = c("cp", "maxdepth"))
+```
+
+Not every data set gives exactly 10%. Many settings lead to the same tree and so to the
+same AUC. Such **ties** are kept or left out together, whichever comes closer to 10%.
+
+```{r}
+top <- past$top(0.1)
+c(top_runs = nrow(top), all_runs = nrow(runs))
+share <- merge(top[, .(top = .N), by = task], runs[, .N, by = task])[, top / N]
+round(quantile(share), 3)
+```
+
+Half of the data sets give 7% or less, and a few hardly any runs: there, a handful of
+trees is best, followed by a very large tie.
+
+## Check before you use it
+
+`tune_subspace()` compares shapes and settings on data sets that were left out. Here
+the 33 data sets are split into 11 groups (`folds`), and one group is left out at a
+time. **Regret** is how far 5 random configurations stay behind the best known result
+of the left-out data set: 0 is the best known result, 1 is the median configuration.
+
+`density = "top_runs"` means: half of the configurations are drawn evenly from the
+region, half close to past best runs.
+
+```{r}
+set.seed(1)
+check <- tune_subspace(past,
+  list(Box = LearnerSubspaceBox$new(), Ellipsoid = LearnerSubspaceEllipsoid$new(),
+    Parallelotope = LearnerSubspaceParallelotope$new()),
+  density = c("uniform", "top_runs"), folds = 11)
+knitr::kable(check$results[, .(learner, density, mean_regret, mean_regret_full, volume)],
+  digits = 3)
+```
+
+`mean_regret_full` is the regret in the whole search space. The region helps with even draws,
+and more with `top_runs`. We go on with the Box, the simplest shape.
+
+## Tune a new data set
+
+`sonar` comes with mlr3 and is not among the 33 data sets. We tune rpart with **random
+search** (try configurations at random, keep the best), measured by AUC in 3-fold
+cross-validation. Later we use a second data set from mlr3, `wine`. It has three classes,
+so there the measure is a version of AUC for several classes (`classif.mauc_au1p`).
+
+One run, with 5 configurations from the region:
+
+```{r, message = FALSE}
+library(mlr3)
+library(mlr3tuning)
+lgr::get_logger("mlr3")$set_threshold("warn")
+lgr::get_logger("bbotk")$set_threshold("warn")
+
+near <- LearnerSubspaceBox$new(density = "top_runs")$train(past)
+instance <- ti(tsk("sonar"), lrn("classif.rpart", predict_type = "prob"),
+  rsmp("cv", folds = 3), msr("classif.auc"), search_space = space,
+  terminator = trm("none"))
+set.seed(1)
+instance$eval_batch(near$as_design(5)$data)
+as.data.table(instance$archive)[, .(cp, maxdepth, minbucket, minsplit, classif.auc)]
+```
+
+One run tells us little, because it depends on luck. So we repeat it 30 times, each with
+15 configurations, in four ways:
+
+* **whole space**: drawn from all of the search space,
+* **whole space, log cp**: the same, but `cp` runs from 0.0001 to 1 on a log scale. No
+  past runs are needed for this,
+* **region, even draws**: drawn evenly from the learned box,
+* **region, top_runs**: drawn from the box, half of them near past best runs.
+
+All four use the same cross-validation folds. The script is below. It takes several
+minutes, so its results are stored next to this page
+(`complete-example-results.csv`, in the same folder as the data). The page runs the script only if that file is
+missing.
+
+```{r, eval = FALSE, code = readLines("complete-example-run.R")}
+```
+
+```{r, include = FALSE}
+if (!file.exists("complete-example-results.csv")) {
+  sys.source("complete-example-run.R", envir = new.env())
+}
+```
+
+## Results
+
+The score of a repetition is the best AUC among its first 5, or all 15, configurations.
+
+```{r}
+results <- fread("complete-example-results.csv")
+best <- rbind(
+  results[evaluation <= 5, .(score = max(score), n = 5), by = .(data, method, rep)],
+  results[, .(score = max(score), n = 15), by = .(data, method, rep)])
+order_of <- c("whole space", "whole space, log cp", "region, even draws",
+  "region, top_runs")
+best[, method := factor(method, order_of)]
+```
+
+```{r, fig.height = 5.5, fig.alt = "Four panels, sonar and wine with 5 and 15 configurations. Each shows 30 dots and a box plot for the four methods. The further right a dot, the better the best AUC of that repetition."}
+library(ggplot2)
+best[, panel := factor(paste0(data, ", ", n, " configurations"),
+  paste0(rep(c("sonar", "wine"), each = 2), ", ", c(5, 15), " configurations"))]
+ggplot(best, aes(score, factor(method, rev(order_of)), colour = method)) +
+  geom_boxplot(outlier.shape = NA, fill = NA) +
+  geom_jitter(height = 0.2, width = 0, size = 0.8, alpha = 0.6) +
+  facet_wrap(~panel, ncol = 2, scales = "free_x") +
+  scale_colour_manual(values = c("#9a9a9a", "#00b894", "#257de0", "#f47230"),
+    guide = "none") +
+  labs(x = "Best AUC of the repetition (higher is better)", y = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+    panel.grid.minor = element_blank(), panel.grid.major = element_line(colour = "#e6e6e6"),
+    text = element_text(colour = "#333333"))
+```
+
+The middle value (**median**), and the value that 1 repetition in 10 falls below
+(`low_10`):
+
+```{r}
+numbers <- best[, .(median = median(score), low_10 = quantile(score, 0.1)),
+  keyby = .(data, n, method)]
+knitr::kable(numbers, digits = 3)
+```
+
+```{r, include = FALSE}
+med <- function(d, k, m) sprintf("%.3f", numbers[data == d & n == k & method == m, median])
+```
+
+## What this shows
+
+* **The region is never worse than the whole space here, and mostly better.** On sonar with 15 configurations
+  the median is `r med("sonar", 15, "region, even draws")` with even draws and
+  `r med("sonar", 15, "region, top_runs")` with `top_runs`, against
+  `r med("sonar", 15, "whole space")` in the whole space. On wine with 5 configurations the
+  medians are almost equal, but the region avoids the bad repetitions: compare the
+  `low_10` column.
+* **The log scale does about as well** as the region, without any past runs: its median is
+  `r med("sonar", 15, "whole space, log cp")` on sonar with 15 configurations.
+* **`top_runs`** has a slightly higher median than even draws in all four cases. With two
+  data sets, that is a hint and no proof.
+* **The differences are small**: the medians differ by less than 0.03 AUC.
+
+## Why `cp` matters so much
+
+For these trees the useful values of `cp` are close to 0. On a linear scale from 0 to 1,
+a random draw rarely gets there. Share of the evaluated configurations with `cp` below
+0.01:
+
+```{r}
+results[, .(share_small_cp = mean(cp < 0.01)), by = .(method = factor(method, order_of))][
+  order(method)]
+```
+
+The box found this out from past runs, without being told. Somebody who knows rpart would
+have chosen the log scale at once, and got there without past runs. So **choose sensible
+scales first**, then see whether a region adds something. Both work together: you can
+learn a region in a space with a log scale, as on the other pages.
+
+## Limits of this example
+
+* Two small data sets and one algorithm. The wider study is in
+  [when does a region help?](when-it-helps.html).
+* "Best of 5 or 15" is taken from the cross-validation score itself, so it is a little
+  optimistic for every method. Use nested resampling (`AutoTuner`) for an honest final
+  number.
+* The past runs were drawn at random. Runs from cleverer tuners may behave differently.
+
+Next: [use your own past runs](past-runs.html).

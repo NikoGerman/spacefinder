@@ -1,0 +1,265 @@
+---
+title: "Choose a region"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Choose a region}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", dpi = 96, fig.width = 7, fig.height = 3.4,
+  out.width = "100%")
+data.table::setDTthreads(2)
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+pct <- function(x) paste0(round(100 * x), "%")
+num <- function(x) format(round(x, 2), nsmall = 2)
+```
+
+A **region** is the part of the search space that a tuner searches on a new data set.
+It is learned from past tuning runs, each belonging to a **task** (usually one data set).
+This page shows how to choose its shape and settings, and how to check that it helps.
+[Get started](get-started.html) explains the first steps.
+
+## Three shapes
+
+* A **box** has one range per hyperparameter.
+* An **ellipsoid** is a tilted oval. It can say that a high value of one hyperparameter
+  goes with a high value of another.
+* A **parallelotope** is a box that may be tilted and sheared. With two hyperparameters
+  it is a parallelogram.
+
+To see the difference we use `benchmark_data`. **It is simulated**, so it shows what the
+shapes can do, not what you will gain. It has three cases, one per value of `optimizer`:
+the good area of `"Adam"` is a box, that of `"SGD"` is a narrow diagonal, and
+`"RMSprop"` has two separate areas. With `by = "optimizer"`, each case gets its own
+region.
+
+```{r}
+library(spacefinder)
+library(paradox)
+
+sim <- as_task_subspace(
+  benchmark_data,
+  target = "auc",
+  direction = "maximize",
+  param_set = ps(
+    learning_rate = p_dbl(1e-5, 1, logscale = TRUE),
+    max_depth = p_int(1, 20)
+  ),
+  task_col = "task",
+  by = "optimizer"
+)
+shapes <- list(
+  Box = LearnerSubspaceBox$new(),
+  Ellipsoid = LearnerSubspaceEllipsoid$new(),
+  Parallelotope = LearnerSubspaceParallelotope$new()
+)
+for (shape in shapes) shape$train(sim)
+```
+
+```{r box, eval = has_ggplot2, fig.alt = "Boxes for Adam, RMSprop and SGD in the plane of learning rate and tree depth. The Adam box is small; the SGD box includes empty corners; the RMSprop box is large."}
+plot(shapes$Box)
+```
+
+```{r ellipsoid, eval = has_ggplot2, fig.alt = "Ellipses for the same three cases. The SGD ellipse follows the diagonal and is narrow."}
+plot(shapes$Ellipsoid)
+```
+
+```{r parallelotope, eval = has_ggplot2, fig.alt = "Parallelograms for the same three cases. The SGD one is tilted along the diagonal; the Adam one is a rectangle."}
+plot(shapes$Parallelotope)
+```
+
+The **volume** is the share of the search space that a region covers:
+
+```{r}
+sapply(shapes, function(shape) round(shape$volume, 2))
+```
+
+For the diagonal case (SGD), the tilted shapes are much smaller than the box, because
+they leave out the corners. For `"RMSprop"`, no single region fits two separate areas
+well: each of the three also covers the poor space between them.
+
+## Which shape should I take?
+
+Be modest here. In tests on real data, the shape hardly mattered: with two
+hyperparameters all three were about equally good. With five (one algorithm, XGBoost),
+the ellipsoid was slightly ahead.
+
+* Take the **box** if you want ranges that are easy to read and report.
+* Try the **ellipsoid** or the **parallelotope** if `summary()` shows that
+  hyperparameters depend on each other.
+* Take the **parallelotope** for grid search: an even grid stays even in it, as long as
+  the shape stays within the bounds of the search space.
+
+## Which learner, and when?
+
+| Learner | Take it if |
+|---|---|
+| `LearnerSubspaceBox` | you want plain ranges that are easy to read, for any tuner |
+| `LearnerSubspaceEllipsoid` | good values of one hyperparameter depend on another, and you want a region for any tuner |
+| `LearnerSubspaceParallelotope` | the same, and you also want grid search |
+| `LearnerSubspaceDensity` | you do not want hard limits: random search, hyperband or the start of Bayesian optimisation |
+
+The last one learns no region. It draws configurations from the whole search space, most
+of them close to good past runs. See
+[Weighted draws and similar tasks](https://nikogerman.github.io/spacefinder/articles/weighted-draws.html).
+
+## Settings
+
+The rest of this page uses the real runs in `svm_runs`.
+
+```{r}
+svm <- as_task_subspace(
+  svm_runs,
+  target = "auc",
+  direction = "maximize",
+  param_set = ps(
+    cost = p_dbl(2^-10, 2^10, logscale = TRUE),
+    gamma = p_dbl(2^-10, 2^10, logscale = TRUE)
+  ),
+  task_col = "task"
+)
+```
+
+### `top_frac` and `max_outlier_frac`
+
+* `top_frac` is the share of the best runs of each task that count as good.
+* `max_outlier_frac` is the share of these good runs that the region may leave out.
+  Runs left out are called **outliers**.
+
+The table shows the volume of a box for some values.
+
+```{r}
+grid <- expand.grid(max_outlier_frac = c(0, 0.1, 0.3), top_frac = c(0.05, 0.1, 0.2))
+grid$volume <- mapply(function(top, out) {
+  LearnerSubspaceBox$new(top_frac = top, max_outlier_frac = out)$train(svm)$volume
+}, grid$top_frac, grid$max_outlier_frac)
+volumes <- matrix(grid$volume, 3, dimnames = list(
+  max_outlier_frac = c(0, 0.1, 0.3), top_frac = c(0.05, 0.1, 0.2)))
+round(volumes, 2)
+```
+
+```{r, include = FALSE}
+v <- function(out, top) volumes[out, top]
+```
+
+A larger `top_frac` gives a larger region, because more runs count as good. A larger
+`max_outlier_frac` gives a smaller one. With `top_frac = 0.1` and no outliers, the box
+covers `r pct(v("0", "0.1"))` of the space, which saves almost nothing. Allowing 10%
+outliers reduces this to `r pct(v("0.1", "0.1"))`.
+
+A small region is not automatically better: it may miss the good area of a new task.
+The defaults are 0.1 for both. Check other values as shown below.
+
+### `density`
+
+`density` changes how configurations are drawn from a region, not the region itself.
+With `"uniform"` (the default) they are spread evenly. With `"top_runs"`, half of them
+lie close to good past runs.
+
+```{r}
+learner <- LearnerSubspaceBox$new()$train(svm)
+set.seed(1)
+even <- data.table::rbindlist(learner$as_sampler()$sample(1000)$transpose())
+
+learner$param_set$values$density <- "top_runs"
+learner$train(svm)
+near <- data.table::rbindlist(learner$as_sampler()$sample(1000)$transpose())
+```
+
+```{r density, fig.height = 3.6, fig.alt = "Two scatter plots of 1000 drawn configurations. Left, uniform: points fill a box evenly. Right, top runs: points in the same box are denser towards large cost and small gamma."}
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(gamma ~ cost, even, log = "xy", pch = 16, cex = 0.4, main = "uniform",
+  xlim = c(2^-10, 2^10), ylim = c(2^-10, 2^10))
+plot(gamma ~ cost, near, log = "xy", pch = 16, cex = 0.4, main = "top_runs",
+  xlim = c(2^-10, 2^10), ylim = c(2^-10, 2^10))
+```
+
+Only `$as_sampler()` and `$as_design()` use the density. With `$as_search_space()` the
+tuner decides where to search.
+
+### Weights for past tasks
+
+By default every past task counts the same. `train(task, weights = ...)` changes this, for
+every learner. The weights come from `task_similarity()`, which compares a few tries on the
+new data set with the past tasks, or from your own knowledge. The checks below do not use
+weights.
+
+## Check the region
+
+`resample_subspace()` leaves out one task, learns the region from the other tasks, and
+looks how good it is for the task left out. It repeats this for every task. It only uses
+runs that are already in your table, so nothing new is tuned.
+
+```{r}
+set.seed(1)
+res <- resample_subspace(svm, LearnerSubspaceBox$new(), n_evals = c(5, 20))
+res
+tab <- summary(res)
+as.data.frame(tab[, c("n_evals", "median_gain", "gain_lower", "gain_upper",
+  "share_gain", "coverage", "volume")])
+```
+
+How to read this:
+
+* **Regret** says how far a few random configurations typically stay behind the best
+  known result of a task. 0 means the best known result. 1 means a result as good as the
+  median configuration. Lower is better.
+* `median_regret` is the regret inside the region, `median_regret_full` in the whole
+  search space.
+* **Gain** is the difference: positive means that the region helps.
+* `gain_lower` and `gain_upper` are a 95% **interval**: a range for the median gain that
+  reflects that you only have a limited number of tasks. If it contains 0, there is no
+  clear benefit.
+* `share_gain` is the share of tasks with a gain.
+* **Coverage** is the share of the good runs of the left-out task that lie in the region.
+
+With `r tab$n_evals[1]` configurations, the median regret is
+`r num(tab$median_regret[1])` inside the box and `r num(tab$median_regret_full[1])` in
+the whole space. With `r tab$n_evals[2]` configurations the two are
+`r num(tab$median_regret[2])` and `r num(tab$median_regret_full[2])`. The more you can
+try, the less a region matters.
+
+The plot shows one line per task. Grey is the whole search space, blue is the region.
+
+```{r resample-plot, eval = has_ggplot2, fig.height = 5, fig.alt = "One row per data set with its regret in the whole search space (grey) and in the region (blue), for 5 and 20 evaluations. Blue is left of grey for most data sets."}
+plot(res)
+```
+
+## Compare shapes and settings
+
+`tune_subspace()` runs this check for several learners and keeps the one with the
+smallest mean regret. You can also pass values for `top_frac`, `max_outlier_frac` and
+`density` to try. Here `folds = 4` leaves out the tasks in 4 groups, which is faster than one at a time.
+
+```{r}
+set.seed(1)
+tuned <- tune_subspace(svm, shapes, n_evals = 5, folds = 4)
+tuned
+```
+
+The mean regret of the three shapes differs by only
+`r format(signif(diff(range(tuned$results$mean_regret)), 1), scientific = FALSE)`, while their median gain over the
+whole space is about `r num(mean(tuned$results$median_gain))`.
+This is the point made above: the shape matters little.
+
+`tuned$learner` is the winner, trained on all tasks. Its gain is a bit too optimistic,
+because it was picked for being the best.
+
+## When not to use a region
+
+* **Good areas differ between tasks.** In tests on real data, regions learned for random
+  forests and nearest neighbours were on average worse than the whole search space.
+* **The region is large.** A volume above about 0.75 saves little and is a warning.
+* **The interval of the gain contains 0** in your own check.
+* **You can try many configurations.** The benefit is largest for the first few.
+* **The new task is unlike the past ones.** No check on past tasks can tell you about it.
+* **The good area has several separate parts.** One region also covers what lies between.
+
+If good areas differ, have several parts, or you are not sure, consider
+`LearnerSubspaceDensity`: it rules nothing out.
+
+The check assumes that the past runs were spread over the search space more or less at
+random. Runs from Bayesian optimisation crowd the good areas. The whole search space
+then looks better than it is.

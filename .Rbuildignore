@@ -10,3 +10,16 @@ data-raw/
 ^docs$
 ^pkgdown$
 ^\.github$
+^CLAUDE\.md$
+^ROADMAP\.md$
+^DEVLOG\.md$
+^\.claude$
+^cran-comments\.md$
+^README\.html$
+^.*\.Rcheck$
+^.*\.tar\.gz$
+^tests/testthat/_problems$
+^src/.*\.(o|so|dll)$
+^src-not-compiled$
+^vignettes/articles$
+^README_files$

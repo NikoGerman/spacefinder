@@ -1,52 +1,43 @@
 Package: spacefinder
-Title: Find Promising Subspaces Within The Hyperparameter Space
-Version: 0.2.2.0000
+Title: Learn Hyperparameter Search Regions from Past Tuning Runs
+Version: 0.9.0
 Authors@R: 
     person("Nikolai", "German", , "niko.german@gmail.com", role = c("aut", "cre"),
     comment = c(ORCID = "https://orcid.org/0009-0001-7394-8367"))
-Description: Uses historic multi-instance data to identify hyper-rectangles or hyper-ellipsoids in the hyperparameter space.
+Description: Learns regions of promising hyperparameter values from the
+    results of past tuning runs, following Perrone et al. (2019)
+    <doi:10.48550/arXiv.1909.12552>, so that tuners from 'mlr3' can restrict
+    their search to these regions. It can also keep the whole search space
+    and only draw configurations more often close to the best of these
+    results.
 License: Apache License (>= 2)
+Copyright: See file inst/COPYRIGHTS for the data set 'svm_runs'.
 Encoding: UTF-8
+Language: en-GB
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
-Suggests: 
-    testthat (>= 3.0.0),
-    withr,
-    ggplot2,
-    patchwork,
-    grDevices,
-    scales,
-    rmarkdown
-Config/testthat/edition: 3
-Collate: 
-    'LearnerSubspace.R'
-    'LearnerSubspaceBox.R'
-    'LearnerSubspaceEllipsoid.R'
-    'LearnerSubspacePolygon.R'
-    'TaskSubspace.R'
-    'as_task_subspace.R'
-    'helper.R'
-    'augment_LearnerSubspaceBox.R'
-    'augment_LearnerSubspacePolygon.R'
-    'autoplot_LeanerSubspaceBox.R'
-    'autoplot_LearnerSubspaceEllipsoid.R'
-    'autoplot_LearnerSubspacePolygon.R'
-    'coef_LearnerSubspaceBox.R'
-    'coef_LearnerSubspaceEllipsoid.R'
-    'coef_LearnerSubspacePolygon.R'
-    'data.R'
-    'outliers_LearnerSubspace.R'
-    'spacefinder-package.R'
-    'summary_LearnerSubspace.R'
-Imports: 
+Imports:
     checkmate,
-    CVXR,
     data.table,
-    generics,
-    knitr,
+    paradox (>= 1.0.1),
     R6
+Suggests:
+    bbotk,
+    ggplot2,
+    knitr,
+    mlr3,
+    mlr3hyperband,
+    mlr3tuning,
+    rmarkdown,
+    rpart,
+    testthat (>= 3.0.0),
+    withr
+Config/Needs/website: DiceKriging, mlr3learners, mlr3mbo, mlr3measures, ranger, rgenoud
+Config/testthat/edition: 3
 VignetteBuilder: knitr
-Depends: 
-    R (>= 4.1.0)
+Depends:
+    R (>= 4.2.0)
 LazyData: true
-URL: https://nikogerman.github.io/spacefinder/
+URL: https://nikogerman.github.io/spacefinder/,
+    https://github.com/NikoGerman/spacefinder
+BugReports: https://github.com/NikoGerman/spacefinder/issues
+Config/roxygen2/version: 8.1.2
