@@ -53,8 +53,8 @@ A \code{TuneSubspace} object, a list with
 \itemize{
 \item \code{results}, a \code{data.table} with one row per combination, best first:
 \code{learner} (the name from \code{learners}), \code{shape} (\code{"box"}, \code{"ellipsoid"} or
-\code{"parallelotope"}, as in \link{coef.LearnerSubspace}), \code{top_frac},
-\code{max_outlier_frac}, \code{density}, \code{mean_regret}, \code{median_regret},
+\code{"parallelotope"}, as in \link{coef.LearnerSubspace}, or \code{"density"}), \code{top_frac},
+\code{max_outlier_frac}, \code{density} (both \code{NA} for \link{LearnerSubspaceDensity}), \code{mean_regret}, \code{median_regret},
 \code{mean_regret_full} (mean regret in the whole search space), \code{median_gain}
 with its 95\% interval \code{gain_lower} and \code{gain_upper}, and mean \code{coverage}
 and \code{volume}.
@@ -95,6 +95,12 @@ or less at random. Runs from Bayesian optimisation crowd the good areas,
 which makes the full search space look better than it is.
 \item Very small regions look worse than they are, see \code{\link[=resample_subspace]{resample_subspace()}}.
 }
+
+A learner without \code{max_outlier_frac} and \code{density}, that is, \link{LearnerSubspaceDensity}, is
+tried once per value of \code{top_frac}, whatever values are given for the other two.
+
+If a learner was trained with weights for past tasks, they are not used, see
+\code{\link[=resample_subspace]{resample_subspace()}}. The learner in the result can be trained again with weights.
 }
 \examples{
 task <- as_task_subspace(
@@ -112,6 +118,10 @@ tuned <- tune_subspace(task, LearnerSubspaceBox$new(),
   max_outlier_frac = c(0.1, 0.2), folds = 4)
 tuned
 tuned$learner$as_search_space()
+
+# is a region better than weighted draws from the whole search space?
+tune_subspace(task, list(LearnerSubspaceBox$new(), LearnerSubspaceDensity$new()),
+  folds = 4)
 }
 \seealso{
 \code{\link[=resample_subspace]{resample_subspace()}} for the check behind it,

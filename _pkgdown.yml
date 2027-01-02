@@ -17,13 +17,15 @@ reference:
     contents:
       - as_task_subspace
       - TaskSubspace
-  - title: Learn a region
-    desc: Three shapes of region, and what they have in common.
+  - title: Learn from past runs
+    desc: Three shapes of region, weighted draws without a region, and what they have in common.
     contents:
       - LearnerSubspace
       - LearnerSubspaceBox
       - LearnerSubspaceEllipsoid
       - LearnerSubspaceParallelotope
+      - LearnerSubspaceDensity
+      - task_similarity
   - title: Check and choose
     desc: Test a region on tasks it has not seen, and pick shape and settings.
     contents:

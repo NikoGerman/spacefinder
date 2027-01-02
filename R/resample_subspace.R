@@ -31,6 +31,10 @@
 #' configurations of the other tasks are then picked more often. This takes longer with
 #' very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 #'
+#' For [LearnerSubspaceDensity] there is no region. All runs of the held-out task can be
+#' picked, each with a probability proportional to the density, and `coverage` and `volume`
+#' are 1.
+#'
 #' This assumes that the past runs were spread over the search space more or less
 #' at random, as with random search or a grid. Runs from Bayesian optimisation
 #' crowd the good areas, which makes the full search space look better than it
@@ -53,6 +57,12 @@
 #'
 #' Very small regions therefore look worse than they are: if few runs of a task are
 #' inside, little is known about them.
+#'
+#' # Weights for past tasks
+#'
+#' Weights that the learner was trained with, for example from [task_similarity()], are not
+#' used here: for every held-out task it is trained again, with equal weights for the other
+#' tasks. The same holds for [tune_subspace()], also for the learner it returns.
 #'
 #' @param task ([TaskSubspace]) Past tuning runs with a task column and at least
 #'   two past tasks.
@@ -202,6 +212,12 @@ print.ResampleSubspace <- function(x, ...) {
 #'   which makes the full search space look better than it is.
 #' * Very small regions look worse than they are, see [resample_subspace()].
 #'
+#' A learner without `max_outlier_frac` and `density`, that is, [LearnerSubspaceDensity], is
+#' tried once per value of `top_frac`, whatever values are given for the other two.
+#'
+#' If a learner was trained with weights for past tasks, they are not used, see
+#' [resample_subspace()]. The learner in the result can be trained again with weights.
+#'
 #' @seealso [resample_subspace()] for the check behind it,
 #'   [autoplot.ResampleSubspace] to plot the result.
 #' @inheritParams resample_subspace
@@ -219,8 +235,8 @@ print.ResampleSubspace <- function(x, ...) {
 #' @return A `TuneSubspace` object, a list with
 #'   * `results`, a `data.table` with one row per combination, best first:
 #'     `learner` (the name from `learners`), `shape` (`"box"`, `"ellipsoid"` or
-#'     `"parallelotope"`, as in [coef.LearnerSubspace]), `top_frac`,
-#'     `max_outlier_frac`, `density`, `mean_regret`, `median_regret`,
+#'     `"parallelotope"`, as in [coef.LearnerSubspace], or `"density"`), `top_frac`,
+#'     `max_outlier_frac`, `density` (both `NA` for [LearnerSubspaceDensity]), `mean_regret`, `median_regret`,
 #'     `mean_regret_full` (mean regret in the whole search space), `median_gain`
 #'     with its 95% interval `gain_lower` and `gain_upper`, and mean `coverage`
 #'     and `volume`.
@@ -245,6 +261,10 @@ print.ResampleSubspace <- function(x, ...) {
 #'   max_outlier_frac = c(0.1, 0.2), folds = 4)
 #' tuned
 #' tuned$learner$as_search_space()
+#'
+#' # is a region better than weighted draws from the whole search space?
+#' tune_subspace(task, list(LearnerSubspaceBox$new(), LearnerSubspaceDensity$new()),
+#'   folds = 4)
 tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NULL,
                           density = NULL, folds = NULL, n_evals = 5) {
   check_resample_task(task)
@@ -258,11 +278,16 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   candidates <- list()
   for (label in names(learners)) {
     own <- learners[[label]]$param_set$values
+    ids <- learners[[label]]$param_set$ids()
+    limits <- if (is.null(max_outlier_frac)) own$max_outlier_frac else unique(max_outlier_frac)
     densities <- if (is.null(density)) density_setting(own) else unique(density)
+    # a learner without region has neither of these settings
+    if (!"max_outlier_frac" %in% ids) limits <- NA_real_
+    if ("explore" %in% ids) densities <- NA_character_
     # `density` varies fastest, see below
     grid <- expand.grid(
       density = densities,
-      max_outlier_frac = if (is.null(max_outlier_frac)) own$max_outlier_frac else unique(max_outlier_frac),
+      max_outlier_frac = limits,
       top_frac = if (is.null(top_frac)) own$top_frac else unique(top_frac),
       stringsAsFactors = FALSE
     )
@@ -270,12 +295,14 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
       learner <- untrained_copy(learners[[label]])
       values <- learner$param_set$values
       values$top_frac <- grid$top_frac[i]
-      values$max_outlier_frac <- grid$max_outlier_frac[i]
-      if (!is.null(density)) values$density <- grid$density[i]
-      check_common_settings(values)
+      if ("max_outlier_frac" %in% ids) values$max_outlier_frac <- grid$max_outlier_frac[i]
+      if (!is.null(density) && !is.na(grid$density[i])) values$density <- grid$density[i]
+      check_common_settings(values,
+        intersect(c("top_frac", "max_outlier_frac", "min_width", "explore"), ids))
       learner$param_set$values <- values
       candidates <- c(candidates, list(list(
         label = label, learner = learner, density = grid$density[i],
+        max_outlier_frac = grid$max_outlier_frac[i],
         # the first candidate with the same regions
         region = length(candidates) + 1 - (i - 1) %% length(densities)
       )))
@@ -291,21 +318,20 @@ tune_subspace <- function(task, learners, top_frac = NULL, max_outlier_frac = NU
   densities <- vapply(candidates, function(x) x$density, character(1))
   rows <- vector("list", length(candidates))
   for (i in seq_along(candidates)) {
-    learner <- candidates[[i]]$learner
     if (regions[i] == i) {
       same <- which(regions == i)
       # a model with the density also contains everything for even draws
-      fullest <- same[which.max(densities[same] == "top_runs")]
+      fullest <- same[which.max(densities[same] %in% "top_runs")]
       models <- train_folds(prep, candidates[[fullest]]$learner)
     }
-    used <- if (densities[i] == "top_runs") models else lapply(models, without_kernels)
+    used <- if (densities[i] %in% "uniform") lapply(models, without_kernels) else models
     evaluated <- evaluate_models(prep, used, n_evals, tops[[match(fracs[i], unique(fracs))]])
     overall <- summarise_tasks(average_by_task(evaluated))
     rows[[i]] <- data.table::data.table(
       learner = candidates[[i]]$label,
-      shape = models[[1]]$regions[[1]]$shape,
+      shape = if (is.null(models[[1]]$explore)) models[[1]]$regions[[1]]$shape else "density",
       top_frac = fracs[i],
-      max_outlier_frac = learner$param_set$values$max_outlier_frac,
+      max_outlier_frac = candidates[[i]]$max_outlier_frac,
       density = densities[i],
       overall[, c("mean_regret", "median_regret"), with = FALSE],
       mean_regret_full = overall$mean_regret_full,
@@ -346,17 +372,24 @@ summary.TuneSubspace <- function(object, ...) {
 #' @export
 print.TuneSubspace <- function(x, ...) {
   # the density is shown only if it is not the default everywhere
-  drawn <- any(x$results$density == "top_runs")
+  drawn <- any(x$results$density %in% "top_runs")
   # the shape is shown only if the labels do not already say it
   named <- any(tolower(x$results$learner) != x$results$shape)
+  best <- c(
+    top_frac = format(x$best$top_frac),
+    # a learner without region has neither
+    max_outlier_frac = if (!is.na(x$best$max_outlier_frac)) format(x$best$max_outlier_frac),
+    density = if (drawn && !is.na(x$best$density)) paste0("\"", x$best$density, "\"")
+  )
+  best <- paste(names(best), "=", best)
+  last <- length(best)
+  if (last > 1) best <- c(toString(best[-last]), best[last])
   cat(
     "<TuneSubspace>",
     "* regret: 0 = best known result, 1 = median configuration",
     paste0("* n_evals = ", x$n_evals, " (random configurations per held-out task)"),
     paste0(
-      "* Best: ", x$best$learner, " with top_frac = ", format(x$best$top_frac),
-      if (drawn) ", " else " and ", "max_outlier_frac = ", format(x$best$max_outlier_frac),
-      if (drawn) paste0(" and density = \"", x$best$density, "\""),
+      "* Best: ", x$best$learner, " with ", paste(best, collapse = " and "),
       " (mean regret ", format(x$best$mean_regret, digits = 2), ", whole search space ",
       format(x$best$mean_regret_full, digits = 2), ")"
     ),
@@ -536,7 +569,11 @@ evaluate_models <- function(prep, models, n_evals, top) {
       region <- model$regions[[level]]
       u <- prep$u[group$rows, , drop = FALSE]
       inside <- search_margin(region, u)$inside
-      if (!is.null(model$kernels) && any(inside)) {
+      if (!is.null(model$explore) && any(inside)) {
+        weight <- model_density(model, level, u[inside, , drop = FALSE])
+        # possible only without even draws
+        if (sum(weight) == 0) weight <- NULL
+      } else if (!is.null(model$kernels) && any(inside)) {
         weight <- draw_weight(region, model$kernels[[level]], u[inside, , drop = FALSE])
       }
       coverage <- mean(inside[top[group$rows]])

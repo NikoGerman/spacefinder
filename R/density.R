@@ -1,5 +1,7 @@
-# The setting `density = "top_runs"`: half of the configurations are drawn evenly from
-# the region, the other half close to past top configurations.
+# Draws close to past top configurations. With the setting `density = "top_runs"`, half of
+# the configurations are drawn evenly from the region, the other half like this.
+# `LearnerSubspaceDensity` does the same with the whole search space as region and with
+# the share `explore` instead of one half.
 #
 # In the canonical space z = A u + b, with the top configurations z_i inside the region,
 # their weights w_i and one width h_j per axis,
@@ -9,7 +11,9 @@
 # on the cube [-1, 1]^p. Each coordinate is a normal distribution cut off at -1 and 1, so
 # f integrates to 1. Draws follow
 #
-#   0.5 * uniform on S + 0.5 * f restricted to S,    S = the region inside [0, 1]^p.
+#   e * uniform on S + (1 - e) * f restricted to S,    S = the region inside [0, 1]^p,
+#
+# with e = 0.5 or `explore`.
 
 # a missing value means even draws
 density_setting <- function(values) {
@@ -42,17 +46,21 @@ fit_kernel <- function(region, u, weight) {
 
 # the densities of all regions, with the arguments as in `$train()` of LearnerSubspace
 fit_kernels <- function(task, tops, regions, outside) {
+  Map(function(top, weight, region, out) {
+    fit_kernel(region, top$u[!out, , drop = FALSE], weight[!out])
+  }, tops, kernel_weights(task, tops), regions, outside)
+}
+
+# the weights of all top configurations of each region, not normalised
+kernel_weights <- function(task, tops) {
   data <- task$data
   score <- as.double(data[[task$target]])
   if (task$direction == "minimize") {
     score <- -score
   }
   past_task <- group_codes(data, task$task_col)
-  Map(function(top, region, out) {
-    # the rank counts all top configurations of a task, also those left out
-    weight <- rank_weight(score[top$rows], past_task[top$rows], top$weight)
-    fit_kernel(region, top$u[!out, , drop = FALSE], weight[!out])
-  }, tops, regions, outside)
+  # the rank counts all top configurations of a task, also those the region leaves out
+  lapply(tops, function(top) rank_weight(score[top$rows], past_task[top$rows], top$weight))
 }
 
 #' Give the best runs of each past task more weight
@@ -169,10 +177,11 @@ draw_truncated <- function(centre, width) {
 #' Draw from the mixture of both parts
 #'
 #' @inheritParams kernel_sample
+#' @param explore (`numeric(1)`) Share of even draws.
 #' @return Like `region_sample()`.
 #' @noRd
-mixture_sample <- function(region, kernel, n) {
-  even <- stats::runif(n) < 0.5
+mixture_sample <- function(region, kernel, n, explore = 0.5) {
+  even <- stats::runif(n) < explore
   u <- matrix(0, n, length(region$ids), dimnames = list(NULL, region$ids))
   u[even, ] <- region_sample(region, sum(even))
   u[!even, ] <- kernel_sample(region, kernel, sum(!even))
@@ -197,9 +206,114 @@ draw_weight <- function(region, kernel, u) {
   0.5 / n + 0.5 * density / total
 }
 
+#' Density along one hyperparameter, relative to even draws
+#'
+#' For the whole search space as region, where z = 2 u - 1. An integer owns a cell, so its
+#' value is the mean over the cell: exactly how often it is drawn, compared with even draws.
+#'
+#' @param kernel Result of `fit_kernel()` for the whole search space.
+#' @param j Number of the hyperparameter.
+#' @param at (`numeric()`) Positions in `u`.
+#' @param spec Result of `scaling_spec()`.
+#' @return A matrix with one row per position and one column per centre. Each column has
+#'   the mean 1 over \[0, 1\].
+#' @noRd
+axis_density <- function(kernel, j, at, spec) {
+  centre <- kernel$centre[, j]
+  width <- kernel$width[j]
+  mass <- stats::pnorm((1 - centre) / width) - stats::pnorm((-1 - centre) / width)
+  id <- spec$ids[j]
+  if (spec$integer[[id]]) {
+    u <- matrix(0.5, length(at), length(spec$ids))
+    u[, j] <- at
+    edges <- cell_edges(unit_to_original(u, spec)[[id]], id, spec)
+    edges <- 2 * pmin(pmax(edges, 0), 1) - 1
+    size <- edges[2, ] - edges[1, ]
+    # the difference of two nearly equal values would lose its precision
+    if (any(size > 1e-4 * width)) {
+      below <- function(edge) stats::pnorm(outer(edge, centre, "-") / width)
+      return((below(edges[2, ]) - below(edges[1, ])) / (size / 2) / repeat_each(mass, length(at)))
+    }
+  }
+  stats::dnorm(outer(2 * at - 1, centre, "-") / width) * 2 / width / repeat_each(mass, length(at))
+}
+
+#' Density of a learner without region, relative to even draws
+#'
+#' @param model The model of a `LearnerSubspaceDensity`.
+#' @param level Number of the level.
+#' @param u (`matrix`) Configurations inside \[0, 1\]^p.
+#' @return One value per row, 1 if it is as likely as with even draws.
+#' @noRd
+model_density <- function(model, level, u) {
+  kernel <- model$kernels[[level]]
+  integer <- which(model$spec$integer)
+  # the other axes together as in region_density(), which is faster than one by one
+  free <- setdiff(seq_along(kernel$width), integer)
+  width <- kernel$width[free]
+  # one row per axis
+  centre <- t(kernel$centre[, free, drop = FALSE]) / width
+  mass <- stats::pnorm(1 / width - centre) - stats::pnorm(-1 / width - centre)
+  factor <- kernel$weight * exp(-colSums(log(mass * width * sqrt(2 * pi) / 2)))
+  centre_size <- colSums(centre^2)
+  out <- numeric(nrow(u))
+  # in blocks, because the matrices can be large
+  block <- max(1, floor(1e6 / length(kernel$weight)))
+  for (rows in split(seq_len(nrow(u)), (seq_len(nrow(u)) - 1) %/% block)) {
+    at <- t(2 * u[rows, free, drop = FALSE] - 1) / width
+    # one row per centre and one column per point
+    distance <- translate(centre_size - 2 * crossprod(centre, at), colSums(at^2))
+    product <- exp(-pmax(distance, 0) / 2)
+    for (j in integer) {
+      values <- unique(u[rows, j])
+      of_value <- t(axis_density(kernel, j, values, model$spec))
+      product <- product * of_value[, match(u[rows, j], values), drop = FALSE]
+    }
+    out[rows] <- colSums(factor * product)
+  }
+  model$explore + (1 - model$explore) * out
+}
+
+# The same for all combinations of positions `x` of hyperparameter `i` and `y` of `j`, or
+# for `x` alone: the mean over all values of the other ones, whose factors have the mean 1
+marginal_density <- function(model, level, i, x, j = NULL, y = NULL) {
+  kernel <- model$kernels[[level]]
+  f <- axis_density(kernel, i, x, model$spec)
+  f <- if (is.null(j)) {
+    drop(f %*% kernel$weight)
+  } else {
+    tcrossprod(f * repeat_each(kernel$weight, length(x)), axis_density(kernel, j, y, model$spec))
+  }
+  model$explore + (1 - model$explore) * f
+}
+
+# The range of every hyperparameter that holds the middle `share` of the draws close to top
+# runs, as a matrix in `u` with two rows
+kernel_range <- function(kernel, share = 0.8) {
+  limits <- vapply(seq_along(kernel$width), function(j) {
+    centre <- kernel$centre[, j]
+    width <- kernel$width[j]
+    start <- stats::pnorm((-1 - centre) / width)
+    factor <- kernel$weight / (stats::pnorm((1 - centre) / width) - start)
+    below <- function(z) sum(factor * (stats::pnorm((z - centre) / width) - start))
+    vapply(c(1 - share, 1 + share) / 2, function(p) {
+      stats::uniroot(function(z) below(z) - p, c(-1, 1), tol = 1e-10)$root
+    }, numeric(1))
+  }, numeric(2))
+  (limits + 1) / 2
+}
+
+# share of even draws in a model with kernels
+even_share <- function(model) if (is.null(model$explore)) 0.5 else model$explore
+
 # for outputs in which a tuner decides where to search
 tell_density_unused <- function(model) {
-  if (!is.null(model$kernels)) {
+  if (!is.null(model$explore)) {
+    message(
+      "This is the whole original search space. The weights are only used by `$as_design()` ",
+      "and `$as_sampler()`, because in a search space the tuner decides where to search."
+    )
+  } else if (!is.null(model$kernels)) {
     message(
       "`density = \"top_runs\"` only affects `$as_sampler()` and `$as_design()`. ",
       "Here the tuner decides where to search in the region."
@@ -209,6 +323,15 @@ tell_density_unused <- function(model) {
 
 # The density is learned in `$train()`, so a later change has no effect yet
 tell_density_changed <- function(model, values) {
+  if (!is.null(model$explore)) {
+    if (!identical(values$explore, model$settings$explore)) {
+      message(
+        "The setting `explore` was changed after training. The configurations are still ",
+        "drawn with ", format(model$explore), ". Train again to use the new value."
+      )
+    }
+    return(invisible())
+  }
   used <- density_setting(model$settings)
   if (density_setting(values) != used) {
     message(

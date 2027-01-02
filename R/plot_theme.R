@@ -1,6 +1,8 @@
 # Colours and theme of all plots
 
-plot_colours <- c(blue = "#257de0", orange = "#f47230", aqua = "#00b894", grey = "#9a9a9a")
+plot_colours <- c(
+  blue = "#257de0", orange = "#f47230", aqua = "#00b894", purple = "#b0347f", grey = "#9a9a9a"
+)
 plot_text <- "#333333"
 plot_grid <- "#e6e6e6"
 

@@ -2,7 +2,8 @@
 #'
 #' @description
 #' For [resample_subspace()]: one row per held-out task, with the regret in the
-#' whole search space (grey) and in the learned region (blue). Tasks are sorted by
+#' whole search space (grey) and in the learned region, or with the weighted draws of
+#' [LearnerSubspaceDensity] (blue). Tasks are sorted by
 #' the gain, the largest at the top.
 #'
 #' For [tune_subspace()]: `type = "gain"` shows the median gain of each
@@ -76,7 +77,8 @@ autoplot.ResampleSubspace <- function(object, n_evals = NULL, ...) {
   # the same order in all panels; the last level is drawn at the top
   gain <- vapply(split(data$gain, data$task), mean, numeric(1))
   data$task <- factor(data$task, names(sort(gain)))
-  kinds <- c("Whole search space", "Region")
+  weighted <- inherits(object$learner, "LearnerSubspaceDensity")
+  kinds <- c("Whole search space", if (weighted) "Weighted draws" else "Region")
   points <- rbind(
     data.frame(data, value = data$full, where = kinds[1]),
     data.frame(data, value = data$regret, where = kinds[2])
@@ -148,8 +150,10 @@ combination_labels <- function(results) {
   labels <- results$learner
   words <- c(top_frac = "top_frac", max_outlier_frac = "outliers", density = "density")
   for (column in names(words)) {
-    if (length(unique(results[[column]])) > 1) {
-      labels <- paste0(labels, ", ", words[[column]], " ", results[[column]])
+    value <- results[[column]]
+    if (length(unique(value[!is.na(value)])) > 1) {
+      # not every learner has every setting
+      labels <- paste0(labels, ifelse(is.na(value), "", paste0(", ", words[[column]], " ", value)))
     }
   }
   labels
@@ -190,9 +194,9 @@ plot_gain <- function(results) {
 }
 
 plot_coverage <- function(results) {
-  kinds <- c("Box", "Ellipsoid", "Parallelotope")
-  colours <- stats::setNames(unname(plot_colours[c("blue", "orange", "aqua")]), kinds)
-  shapes <- stats::setNames(c(16, 17, 15), kinds)
+  kinds <- c("Box", "Ellipsoid", "Parallelotope", "Density")
+  colours <- stats::setNames(unname(plot_colours[c("blue", "orange", "aqua", "purple")]), kinds)
+  shapes <- stats::setNames(c(16, 17, 15, 18), kinds)
   data <- data.frame(
     volume = 100 * results$volume, coverage = 100 * results$coverage,
     kind = factor(results$shape, tolower(kinds), kinds)

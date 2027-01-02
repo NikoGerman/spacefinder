@@ -18,6 +18,10 @@ Three steps lead from past tuning runs to a better search:
 other ways to use a region.
 }
 
+\link{LearnerSubspaceDensity} keeps the whole search space instead and draws configurations
+close to past top runs more often. \code{\link[=task_similarity]{task_similarity()}} finds the past tasks that are like
+a new one, so that they count more in any learner.
+
 \code{\link[=resample_subspace]{resample_subspace()}} checks a region on tasks it has not seen, and
 \code{\link[=tune_subspace]{tune_subspace()}} chooses the shape and the settings.
 

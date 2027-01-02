@@ -7,6 +7,8 @@
 # as_sampler()       internal                     kept, draws follow `density`
 # as_design()        internal                     kept, draws follow `density`
 #
+# `LearnerSubspaceDensity` has no region: the first two return the original search space.
+#
 # "internal" is paradox's scale: log-scale parameters are logged. See the
 # methods of `LearnerSubspace` for the arguments; `model` is the fitted model.
 
@@ -17,6 +19,9 @@ learned_tag <- "learned_region"
 region_search_space <- function(model, level = NULL) {
   chosen <- chosen_level(model, level)
   tell_density_unused(model)
+  if (!is.null(model$explore)) {
+    return(original_space(model, with_by = is.null(chosen)))
+  }
   if (is.null(model$by) || !is.null(chosen)) {
     region <- model$regions[[if (is.null(chosen)) 1L else chosen]]
     if (region$shape == "box") {
@@ -29,6 +34,10 @@ region_search_space <- function(model, level = NULL) {
 
 region_param_set <- function(model, level = NULL) {
   chosen <- chosen_level(model, level)
+  if (!is.null(model$explore)) {
+    tell_density_unused(model)
+    return(original_space(model, with_by = FALSE))
+  }
   if (!is.null(model$by) && is.null(chosen)) {
     stop(
       "`level` is missing. There is one region for each value of '", model$by,
@@ -44,14 +53,21 @@ region_sampler <- function(model, level = NULL) {
   if (is.null(model$by) || !is.null(chosen)) {
     i <- if (is.null(chosen)) 1L else chosen
     return(SamplerSubspace$new(model$param_set, model$regions[i], model$spec,
-      kernels = model$kernels[i]))
+      kernels = model$kernels[i], explore = even_share(model)))
+  }
+  SamplerSubspace$new(original_space(model, with_by = TRUE), model$regions, model$spec, model$by,
+    level_values(model), model$kernels, even_share(model))
+}
+
+# The search space of the past runs, with the `by` column as a parameter if there is one
+original_space <- function(model, with_by) {
+  space <- model$param_set$clone(deep = TRUE)
+  if (is.null(model$by) || !with_by) {
+    return(space)
   }
   values <- level_values(model)
   domain <- if (is.logical(values)) paradox::p_lgl() else paradox::p_fct(values)
-  param_set <- c(
-    paradox::ParamSet$new(stats::setNames(list(domain), model$by)), model$param_set
-  )
-  SamplerSubspace$new(param_set, model$regions, model$spec, model$by, values, model$kernels)
+  c(paradox::ParamSet$new(stats::setNames(list(domain), model$by)), space)
 }
 
 region_design <- function(model, n, level = NULL) {
@@ -202,18 +218,20 @@ cube_trafo <- function(regions, spec, z_ids, by = NULL) {
 }
 
 # Sampler for one or several regions, uniform without `kernels` (see R/density.R). With
-# `by`, a region is drawn first, each equally often.
+# them, the share `explore` is drawn evenly. With `by`, a region is drawn first, each
+# equally often.
 SamplerSubspace <- R6::R6Class("SamplerSubspace",
   inherit = paradox::Sampler,
   public = list(
     initialize = function(param_set, regions, spec, by = NULL, values = NULL,
-                          kernels = NULL) {
+                          kernels = NULL, explore = 0.5) {
       super$initialize(param_set)
       private$.regions <- regions
       private$.spec <- spec
       private$.by <- by
       private$.values <- values
       private$.kernels <- kernels
+      private$.explore <- explore
     }
   ),
   private = list(
@@ -222,6 +240,7 @@ SamplerSubspace <- R6::R6Class("SamplerSubspace",
     .by = NULL,
     .values = NULL,
     .kernels = NULL,
+    .explore = NULL,
 
     .sample = function(n) {
       drawn <- if (is.null(private$.by)) {
@@ -236,7 +255,7 @@ SamplerSubspace <- R6::R6Class("SamplerSubspace",
         u[drawn == i, ] <- if (is.null(private$.kernels)) {
           region_sample(region, size)
         } else {
-          mixture_sample(region, private$.kernels[[i]], size)
+          mixture_sample(region, private$.kernels[[i]], size, private$.explore)
         }
       }
       out <- unit_to_internal(u, private$.spec)

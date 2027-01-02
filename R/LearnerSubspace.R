@@ -12,6 +12,8 @@
 #' * [LearnerSubspaceEllipsoid] learns an ellipsoid, in which good values of one
 #'   hyperparameter can depend on another.
 #' * [LearnerSubspaceParallelotope] learns a tilted box, which can express the same.
+#' * [LearnerSubspaceDensity] learns no region. It draws configurations from the whole
+#'   search space, but most of them close to past top runs.
 #'
 #' @details
 #' # Settings
@@ -38,10 +40,31 @@
 #'   region. With `"uniform"` (the default), they are spread evenly. With
 #'   `"top_runs"`, half of them lie close to past top runs. See the section
 #'   "Density".
+#' * `explore`: only for [LearnerSubspaceDensity], which has no other setting than this one
+#'   and `top_frac`. It is the share of configurations that are drawn evenly from the whole
+#'   search space.
 #'
-#' Every past task has the same influence, no matter how many runs it has. The
+#' Every past task has the same influence, no matter how many runs it has, unless you give
+#' weights (see "Weights for past tasks"). The
 #' outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
 #' whole tasks can be left out.
+#'
+#' # Weights for past tasks
+#'
+#' Some past tasks may be more like the new one than others. `$train(task, weights)` makes
+#' them count more. The weights can come from a few first tries on the new data set, see
+#' [task_similarity()], or from your own knowledge, for example
+#' `c(task_a = 1, task_b = 0.5, task_c = 0)`. Every past task needs exactly one.
+#'
+#' * They replace the equal weights everywhere: in the outlier limit, in the region and in
+#'   the density. So a region can leave out the top runs of tasks with little weight, and
+#'   follows the others. Only the ratios matter, not the unit.
+#' * Tasks with the weight 0, or less than a millionth of the largest one, are not used at
+#'   all.
+#' * `print()` and `summary()` then say how many equally weighted tasks they correspond to:
+#'   `sum(w)^2 / sum(w^2)` for the weights `w`. If this number is close to 1, the learner
+#'   relies on a single past task, which is risky if the weights come from few tries.
+#' * [resample_subspace()] and [tune_subspace()] do not use them.
 #'
 #' # Result tables
 #'
@@ -133,6 +156,9 @@
 #'
 #' # Density
 #'
+#' This section is about the learners with a region. [LearnerSubspaceDensity] has its own
+#' description.
+#'
 #' With `density = "top_runs"`, each configuration is drawn in one of two ways, each
 #' with probability one half:
 #'
@@ -206,12 +232,13 @@
 #' `$as_search_space()` can be stored and used without spacefinder.
 #'
 #' A saved learner also contains past data: the rows of `$outliers` with all
-#' columns, and the positions of all top runs. A sampler with the density
-#' `"top_runs"` contains the positions of the top runs in the region, and the
+#' columns, the positions of all top runs and, if given, the weights of the past tasks. A
+#' [LearnerSubspaceDensity] also holds the names of the past tasks. A sampler with the
+#' density `"top_runs"` contains the positions of the top runs in the region, and the
 #' results of [resample_subspace()] and [tune_subspace()] the names of all tasks.
 #' Share the search space instead if the data are confidential.
-#' @seealso [as_task_subspace()] to prepare the data, [resample_subspace()] and
-#'   [tune_subspace()] to check and choose, [summary.LearnerSubspace],
+#' @seealso [as_task_subspace()] to prepare the data, [task_similarity()] to compare past
+#'   tasks with a new one, [resample_subspace()] and [tune_subspace()] to check and choose, [summary.LearnerSubspace],
 #'   [coef.LearnerSubspace] and [autoplot.LearnerSubspace] to look at a region.
 #'   `vignette("get-started", package = "spacefinder")` shows the first steps.
 #' @examples
@@ -260,8 +287,13 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #' previous result. If it fails, the previous result is kept.
     #' @param task ([TaskSubspace]) The past tuning runs, from
     #'   [as_task_subspace()].
+    #' @param weights (`data.frame`, `numeric()` or `NULL`) How much each past task
+    #'   counts: the result of [task_similarity()], another table with the columns `task`
+    #'   and `weight`, or a numeric vector named by task, with exactly one value for every
+    #'   past task. With `NULL`, all count the same. See the section "Weights for past
+    #'   tasks".
     #' @return The learner, invisibly.
-    train = function(task) {
+    train = function(task, weights = NULL) {
       if (!inherits(task, "TaskSubspace")) {
         stop(
           "`task` must be a TaskSubspace, not ", class(task)[1], ". ",
@@ -269,14 +301,23 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
         )
       }
       settings <- private$.settings()
+      weights <- check_task_weights(weights, task)
       param_set <- task$param_set
       spec <- scaling_spec(param_set)
-      tops <- top_unit(task, settings$top_frac)
+      tops <- top_unit(task, settings$top_frac, weights)
+      unused <- setdiff(task$levels, names(tops))
+      if (length(unused) > 0) {
+        message(
+          "Nothing is learned for the value(s) ", quote_names(unused), " of '", task$by,
+          "', because they occur only in past tasks with (almost) no weight."
+        )
+      }
       regions <- lapply(tops, function(top) private$.fit(top$u, top$weight, spec, settings))
 
       outside <- Map(function(top, region) !region_contains(region, top$u), tops, regions)
       left_out <- mapply(function(top, out) sum(top$weight[out]), tops, outside)
-      if (any(left_out > settings$max_outlier_frac + 1e-6)) {
+      limit <- settings$max_outlier_frac
+      if (any(left_out > (if (is.null(limit)) 0 else limit) + 1e-6)) {
         stop(
           "The region leaves out more configurations than `max_outlier_frac` allows. ",
           "Please report this as a bug.", call. = FALSE
@@ -294,12 +335,11 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       data.table::set(outliers, j = ".row", value = rows)
       data.table::set(outliers, j = ".weight", value = weight[in_order])
 
-      kernels <- if (density_setting(settings) == "top_runs") {
-        fit_kernels(task, tops, regions, outside)
-      }
+      kernels <- if (private$.uses_kernels(settings)) fit_kernels(task, tops, regions, outside)
 
       model <- list(
-        param_set = param_set, spec = spec, by = task$by, levels = task$levels,
+        param_set = param_set, spec = spec, by = task$by,
+        levels = if (!is.null(task$by)) names(tops),
         settings = settings, regions = regions, outliers = outliers,
         volume = vapply(regions, region_volume, numeric(1)),
         n_top = sum(lengths(outside)),
@@ -307,9 +347,12 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
         n_top_level = lengths(outside, use.names = FALSE),
         top = Map(function(top, out) list(u = top$u, out = unname(out)), tops, outside)
       )
-      # only there if it is used
+      # only there if they are used
       model$kernels <- kernels
-      private$.model <- model
+      if (!is.null(weights)) {
+        model$weights <- data.table::data.table(task = names(weights), weight = unname(weights))
+      }
+      private$.model <- private$.complete(model, task, tops)
       invisible(self)
     },
 
@@ -330,6 +373,9 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
     #'     region, 0 its boundary, and negative values are outside. For
     #'     example, 0.2 means that the configuration has covered 80% of the way
     #'     from the centre to the boundary.
+    #'
+    #'   [LearnerSubspaceDensity] has no region. There, both columns refer to the whole
+    #'   search space, and a third one, `density`, tells how likely a configuration is.
     predict = function(newdata) {
       model <- private$.trained()
       if (inherits(newdata, "TaskSubspace")) {
@@ -354,6 +400,14 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
         rows <- which(level == i)
         data.table::set(out, rows, names(out),
           search_margin(model$regions[[i]], u[rows, , drop = FALSE]))
+      }
+      if (!is.null(model$explore)) {
+        density <- numeric(nrow(u))
+        for (i in seq_along(model$regions)) {
+          rows <- which(level == i & out$inside)
+          density[rows] <- model_density(model, i, u[rows, , drop = FALSE])
+        }
+        data.table::set(out, j = "density", value = density)
       }
       out
     },
@@ -457,6 +511,7 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
           if (n_out == 1) " outlier, " else " outliers, ",
           format(100 * weight_out, digits = 2), "% of the weight)"
         ),
+        describe_weights(model$weights),
         paste("* Share of the search space:", toString(trimws(paste(model$levels, share)))),
         if (model$regions[[1]]$shape == "box") {
           "* Bounds:"
@@ -536,6 +591,12 @@ LearnerSubspace <- R6::R6Class("LearnerSubspace",
       stop("This learner does not implement `.fit()`.", call. = FALSE)
     },
 
+    # Is part of the draws close to past top runs?
+    .uses_kernels = function(settings) density_setting(settings) == "top_runs",
+
+    # For learners whose model has further elements. `tops` is the result of `top_unit()`.
+    .complete = function(model, task, tops) model,
+
     # The settings, checked again because paradox allows removing values
     .settings = function() {
       check_version(private)
@@ -608,14 +669,16 @@ check_solver <- function(solver) {
 }
 
 # Like the check by paradox, but the message says what a setting means
-check_common_settings <- function(values) {
+check_common_settings <- function(values,
+                                  ids = c("top_frac", "max_outlier_frac", "min_width")) {
   meaning <- c(
     top_frac = "the share of the best configurations of each past task to learn from",
     max_outlier_frac = "the share of these configurations that the region may leave out",
-    min_width = "the smallest width of the region, as a share of the range of a hyperparameter"
+    min_width = "the smallest width of the region, as a share of the range of a hyperparameter",
+    explore = "the share of configurations that are drawn evenly from the whole search space"
   )
-  space <- common_settings()
-  for (id in names(meaning)) {
+  space <- c(common_settings(), density_learner_settings()$subset("explore"))
+  for (id in ids) {
     if (!isTRUE(space$check(values[id]))) {
       stop(
         "`", id, "` must be a single number between ", format(space$lower[[id]]), " and ",

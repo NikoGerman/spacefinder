@@ -83,6 +83,10 @@ density that the learner draws from, see \link{LearnerSubspace}. Runs close to g
 configurations of the other tasks are then picked more often. This takes longer with
 very large tables (about 5 seconds for 40,000 runs and 20 tasks).
 
+For \link{LearnerSubspaceDensity} there is no region. All runs of the held-out task can be
+picked, each with a probability proportional to the density, and \code{coverage} and \code{volume}
+are 1.
+
 This assumes that the past runs were spread over the search space more or less
 at random, as with random search or a grid. Runs from Bayesian optimisation
 crowd the good areas, which makes the full search space look better than it
@@ -107,6 +111,12 @@ number of the remaining ones.
 
 Very small regions therefore look worse than they are: if few runs of a task are
 inside, little is known about them.
+}
+
+\section{Weights for past tasks}{
+Weights that the learner was trained with, for example from \code{\link[=task_similarity]{task_similarity()}}, are not
+used here: for every held-out task it is trained again, with equal weights for the other
+tasks. The same holds for \code{\link[=tune_subspace]{tune_subspace()}}, also for the learner it returns.
 }
 
 \examples{

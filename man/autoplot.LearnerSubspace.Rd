@@ -53,6 +53,11 @@ scale are the exception: the integer \code{k} is drawn at \code{k + 0.5}. With t
 more hyperparameters the panels use internal positions, and own points cannot be
 added.
 
+\strong{Without region.} For \link{LearnerSubspaceDensity} the plot shows how often a configuration is
+drawn, compared with even draws: as shading for two hyperparameters, as a curve for one.
+Values above 1 are drawn more often. All top runs are shown, because none is left out. If
+hyperparameters are hidden, the values are averages over them.
+
 In plots with several panels, a start of the names that all hyperparameters
 share, such as \code{classif.xgboost.}, is named once below the plot.
 }
@@ -71,6 +76,8 @@ learner <- LearnerSubspaceEllipsoid$new()$train(task)
 if (requireNamespace("ggplot2", quietly = TRUE)) {
   plot(learner)
   ggplot2::autoplot(learner, task = task) + ggplot2::labs(title = "SVM")
+  # weighted draws instead of a region
+  plot(LearnerSubspaceDensity$new()$train(task))
 }
 }
 \seealso{

@@ -31,7 +31,8 @@ A \code{ggplot} object. \code{plot()} returns it invisibly.
 }
 \description{
 For \code{\link[=resample_subspace]{resample_subspace()}}: one row per held-out task, with the regret in the
-whole search space (grey) and in the learned region (blue). Tasks are sorted by
+whole search space (grey) and in the learned region, or with the weighted draws of
+\link{LearnerSubspaceDensity} (blue). Tasks are sorted by
 the gain, the largest at the top.
 
 For \code{\link[=tune_subspace]{tune_subspace()}}: \code{type = "gain"} shows the median gain of each

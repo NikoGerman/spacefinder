@@ -16,7 +16,8 @@ configuration, on the original scale. See \verb{$predict()} of \link{LearnerSubs
 }
 \value{
 A \code{data.table} with the columns \code{inside} and \code{margin}, one row per row
-of \code{newdata}. See \verb{$predict()} of \link{LearnerSubspace}.
+of \code{newdata}, and for \link{LearnerSubspaceDensity} also \code{density}. See \verb{$predict()} of
+\link{LearnerSubspace}.
 }
 \description{
 The same as the method \verb{$predict()} of \link{LearnerSubspace}, for code that expects

@@ -17,6 +17,10 @@
 #' `$predict()` allows a tiny tolerance at the boundary and never counts
 #' configurations outside the bounds of the search space as inside.
 #'
+#' [LearnerSubspaceDensity] has no region. Its numbers are the top runs of the past tasks
+#' and how often a configuration is drawn close to each of them. The result therefore
+#' contains past data. The help page of this learner says how they are used.
+#'
 #' @param object A trained [LearnerSubspace].
 #' @param ... Must be empty.
 #' @seealso [summary.LearnerSubspace] for the same region in words.
@@ -29,6 +33,12 @@
 #'   * `b`: list column of vectors named `z1`, `z2`, ...,
 #'   * `centre`: list column with the centre of the region in `u`, named by
 #'     hyperparameter.
+#'
+#'   For [LearnerSubspaceDensity], one row per top run, those with the largest weight
+#'   first. The columns are `level`, `task` (the past task, only if the data have a task
+#'   column), one per hyperparameter with the value on the original scale, and `weight`,
+#'   which sums to 1 for each level. If a hyperparameter has one of these names, the other
+#'   column gets a `_` at the end.
 #' @export
 #' @examples
 #' task <- as_task_subspace(
@@ -51,6 +61,9 @@
 #' sum(z^2) <= 1
 #' # and with the learner
 #' learner$predict(data.frame(cost = 1, gamma = 0.01))$inside
+#'
+#' # without region: the top runs and their weights
+#' head(coef(LearnerSubspaceDensity$new()$train(task)))
 coef.LearnerSubspace <- function(object, ...) {
   check_unused(...)
   model <- learner_model(object)
@@ -73,6 +86,32 @@ coef.LearnerSubspace <- function(object, ...) {
   out
 }
 
+#' @rdname coef.LearnerSubspace
+#' @export
+coef.LearnerSubspaceDensity <- function(object, ...) {
+  check_unused(...)
+  model <- learner_model(object)
+  runs <- data.table::copy(model$runs)
+  ids <- model$spec$ids
+  level <- runs$.level
+  # add "_" where a hyperparameter has the name already
+  free <- function(name) {
+    while (name %in% ids) name <- paste0(name, "_")
+    name
+  }
+  data.table::set(runs, j = ".level", value = NULL)
+  if (!is.null(model$by)) {
+    data.table::set(runs, j = free("level"), value = model$levels[level])
+  }
+  if (!is.null(runs[[".task"]])) {
+    data.table::setnames(runs, ".task", free("task"))
+  }
+  data.table::setnames(runs, ".weight", free("weight"))
+  first <- intersect(c(free("level"), free("task")), names(runs))
+  data.table::setcolorder(runs, c(first, ids, free("weight")))
+  runs[]
+}
+
 #' Summarise a learned region
 #'
 #' @description
@@ -86,6 +125,11 @@ coef.LearnerSubspace <- function(object, ...) {
 #' with `logscale = TRUE`. A negative value means: if the first is higher, good
 #' values of the second are lower. A box cannot express this, so it has no
 #' correlations.
+#'
+#' For [LearnerSubspaceDensity], `bounds` is not a limit, because everything can be drawn. It
+#' holds the range of each hyperparameter with the middle 80% of the draws that are close to
+#' top runs: 10% of them lie below and 10% above it. The even draws (setting `explore`) come
+#' on top and are not included.
 #'
 #' @param object A trained [LearnerSubspace].
 #' @param x A result of `summary()`.
@@ -101,6 +145,12 @@ coef.LearnerSubspace <- function(object, ...) {
 #'   * `relations`: a `data.table` with the columns `level`, `parameter_1`,
 #'     `parameter_2` and `correlation`, without rows for a box or a single
 #'     hyperparameter.
+#'   * `weights`: a `data.table` with the columns `task` and `weight`, only if the learner
+#'     was trained with weights for past tasks.
+#'
+#'   For [LearnerSubspaceDensity] the list is the same, with these differences: `size` has a
+#'   further column `n_tasks` (past tasks with top runs), nothing is left out and `volume` is
+#'   1, `bounds` is the range described above, and `relations` has no rows.
 #'
 #'   The column `level` holds the value of the `by` column. It is absent in all
 #'   tables if the task has none.
@@ -146,13 +196,29 @@ summary.LearnerSubspace <- function(object, ...) {
     }, relations, model$levels)
   }
   relations <- data.table::rbindlist(c(list(none), relations))
-  structure(
-    list(
-      learner = class(object)[1], settings = model$settings, size = size,
-      bounds = object$bounds, relations = relations
-    ),
-    class = "summary.LearnerSubspace"
+  out <- list(
+    learner = class(object)[1], settings = model$settings, size = size,
+    bounds = object$bounds, relations = relations
   )
+  out$weights <- data.table::copy(model$weights)
+  structure(out, class = "summary.LearnerSubspace")
+}
+
+#' @rdname summary.LearnerSubspace
+#' @export
+summary.LearnerSubspaceDensity <- function(object, ...) {
+  out <- NextMethod()
+  model <- learner_model(object)
+  tasks <- vapply(seq_along(model$regions), function(i) {
+    task <- model$runs$.task[model$runs$.level == i]
+    if (is.null(task)) 1L else length(unique(task))
+  }, integer(1))
+  data.table::set(out$size, j = "n_tasks", value = tasks)
+  first <- intersect(c("level", "n_top", "n_tasks"), names(out$size))
+  data.table::setcolorder(out$size, first)
+  out$bounds <- density_range(model)
+  class(out) <- c("summary.LearnerSubspaceDensity", class(out))
+  out
 }
 
 # Correlations of points spread evenly over a region: their covariance is
@@ -180,6 +246,7 @@ print.summary.LearnerSubspace <- function(x, ...) {
     paste0("<summary of ", x$learner, ">"),
     paste("* Settings:",
       paste(names(x$settings), "=", vapply(x$settings, format, ""), collapse = ", ")),
+    describe_weights(x$weights),
     "* Top configurations, and how many of them the region leaves out:",
     sep = "\n"
   )
@@ -213,14 +280,7 @@ print.summary.LearnerSubspace <- function(x, ...) {
       cat("  (the 10 strongest of ", nrow(relations), " pairs; all are in `$relations`)\n", sep = "")
     }
   }
-  # fewer than 5 top configurations per hyperparameter
-  few <- which(size$n_top < 5 * length(unique(x$bounds$parameter)))
-  for (i in few) {
-    cat(
-      "Note: ", if (by) paste0("[", size$level[i], "] "), "Only ", size$n_top[i],
-      " top configuration", if (size$n_top[i] != 1) "s", ", so this is uncertain.\n", sep = ""
-    )
-  }
+  note_few_runs(x)
   large <- which(size$volume > 0.75)
   if (length(large) > 0) {
     cat(
@@ -248,6 +308,37 @@ describe_relation <- function(first, second, r) {
   paste0(first, " and ", second, ": ", shown, " (", meaning, ")")
 }
 
+#' @rdname summary.LearnerSubspace
+#' @export
+print.summary.LearnerSubspaceDensity <- function(x, ...) {
+  size <- x$size
+  cat(
+    paste0("<summary of ", x$learner, ">"),
+    describe_settings(x$settings),
+    describe_weights(x$weights),
+    "* Top runs, and the past tasks they come from:",
+    sep = "\n"
+  )
+  shown <- intersect(c("level", "n_top", "n_tasks"), names(size))
+  print(size[, shown, with = FALSE], row.names = FALSE, class = FALSE)
+  print_draws(x$settings$explore, x$bounds)
+  note_few_runs(x)
+  invisible(x)
+}
+
+note_few_runs <- function(x) {
+  size <- x$size
+  by <- !is.null(size$level)
+  # fewer than 5 top configurations per hyperparameter
+  few <- which(size$n_top < 5 * length(unique(x$bounds$parameter)))
+  for (i in few) {
+    cat(
+      "Note: ", if (by) paste0("[", size$level[i], "] "), "Only ", size$n_top[i],
+      " top configuration", if (size$n_top[i] != 1) "s", ", so this is uncertain.\n", sep = ""
+    )
+  }
+}
+
 #' Check which configurations lie in a region
 #'
 #' The same as the method `$predict()` of [LearnerSubspace], for code that expects
@@ -257,7 +348,8 @@ describe_relation <- function(first, second, r) {
 #' @param newdata (`data.frame`, `data.table` or [TaskSubspace]) One row per
 #'   configuration, on the original scale. See `$predict()` of [LearnerSubspace].
 #' @return A `data.table` with the columns `inside` and `margin`, one row per row
-#'   of `newdata`. See `$predict()` of [LearnerSubspace].
+#'   of `newdata`, and for [LearnerSubspaceDensity] also `density`. See `$predict()` of
+#'   [LearnerSubspace].
 #' @export
 #' @examples
 #' task <- as_task_subspace(

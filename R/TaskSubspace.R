@@ -341,15 +341,21 @@ select_top <- function(data, target, direction, task_col, by, top_frac) {
 #'
 #' @param task (`TaskSubspace`)
 #' @inheritParams select_top
+#' @param weights Result of `check_task_weights()`. Tasks with weight 0 are left out.
 #' @return A list with one element per level of `by`, named by the levels, or a
 #'   single unnamed element without `by`. Each element holds `u`, a matrix with
 #'   one row per selected configuration, their `weight` (sums to 1) and `rows`,
 #'   their row numbers in the data.
 #' @noRd
-top_unit <- function(task, top_frac = 0.1) {
+top_unit <- function(task, top_frac = 0.1, weights = NULL) {
   checkmate::assert_class(task, "TaskSubspace")
   data <- task$data
   selected <- select_top(data, task$target, task$direction, task$task_col, task$by, top_frac)
+  if (!is.null(weights)) {
+    selected <- weight_tasks(
+      selected$rows, group_codes(data, task$task_col), group_codes(data, task$by), weights
+    )
+  }
   u <- to_unit(data, scaling_spec(task$param_set))
   level <- group_codes(data, task$by)[selected$rows]
   out <- lapply(split(seq_along(level), level), function(i) {
@@ -359,6 +365,21 @@ top_unit <- function(task, top_frac = 0.1) {
       rows = selected$rows[i]
     )
   })
-  names(out) <- task$levels
+  # a level can be missing if all its tasks have the weight 0
+  names(out) <- task$levels[as.integer(names(out))]
   out
+}
+
+# Like the result of select_top(), but the total weight of each task is proportional to
+# `weights` instead of equal
+weight_tasks <- function(rows, task, level, weights) {
+  rows <- rows[weights[task[rows]] > 0]
+  task <- task[rows]
+  level <- level[rows]
+  group <- (level - 1) * length(weights) + task
+  first <- !duplicated(group)
+  # sorted, so that the order of the rows does not matter
+  total <- vapply(split(weights[task[first]], level[first]), function(x) sum(sort(x)), numeric(1))
+  size <- tabulate(group)[group]
+  list(rows = rows, weight = unname(weights[task] / (total[as.character(level)] * size)))
 }

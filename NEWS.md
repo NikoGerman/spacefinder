@@ -20,6 +20,15 @@ Start of a rewrite towards 1.0.0.
 * `top_frac`: many equal results at the cut-off no longer all count as top runs. They are
   kept or left out together, whichever comes closer to `top_frac`.
 
+## Weighted draws and similar past tasks
+
+* `LearnerSubspaceDensity` keeps the whole search space, but draws most configurations close
+  to past top runs. The setting `explore` is the share of even draws.
+* `task_similarity()` compares a few first tries on a new data set with the past tasks and
+  gives each of them a weight.
+* `$train()` of all learners takes `weights` for the past tasks, from `task_similarity()` or
+  from your own knowledge.
+
 ## New features
 
 * Plots with `plot()` or `ggplot2::autoplot()` (package ggplot2, suggested): a

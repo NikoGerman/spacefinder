@@ -10,6 +10,10 @@
 #' 3. `$as_search_space()` hands it to a tuner; see [LearnerSubspace] for this and
 #'    other ways to use a region.
 #'
+#' [LearnerSubspaceDensity] keeps the whole search space instead and draws configurations
+#' close to past top runs more often. [task_similarity()] finds the past tasks that are like
+#' a new one, so that they count more in any learner.
+#'
 #' [resample_subspace()] checks a region on tasks it has not seen, and
 #' [tune_subspace()] chooses the shape and the settings.
 #'

@@ -26,6 +26,11 @@
 #' more hyperparameters the panels use internal positions, and own points cannot be
 #' added.
 #'
+#' **Without region.** For [LearnerSubspaceDensity] the plot shows how often a configuration is
+#' drawn, compared with even draws: as shading for two hyperparameters, as a curve for one.
+#' Values above 1 are drawn more often. All top runs are shown, because none is left out. If
+#' hyperparameters are hidden, the values are averages over them.
+#'
 #' In plots with several panels, a start of the names that all hyperparameters
 #' share, such as `classif.xgboost.`, is named once below the plot.
 #'
@@ -56,6 +61,8 @@
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
 #'   plot(learner)
 #'   ggplot2::autoplot(learner, task = task) + ggplot2::labs(title = "SVM")
+#'   # weighted draws instead of a region
+#'   plot(LearnerSubspaceDensity$new()$train(task))
 #' }
 NULL
 
@@ -69,7 +76,9 @@ autoplot.LearnerSubspace <- function(object, task = NULL, parameters = NULL, lev
   ids <- plot_parameters(parameters, spec$ids)
   shown <- plot_levels(level, model, length(ids))
   points <- plot_points(model, task, shown)
-  if (length(ids) == 1) {
+  if (length(ids) == 1 && !is.null(model$explore)) {
+    plot_curve(model, points, ids, shown)
+  } else if (length(ids) == 1) {
     plot_strip(model, points, ids, shown)
   } else {
     plot_pairs(model, points, ids, shown)
@@ -127,6 +136,8 @@ plot_levels <- function(level, model, n_parameters) {
 }
 
 point_kinds <- c("Top run in the region", "Top run left out", "Other run")
+# without region
+density_kinds <- c("Top run", "Other run")
 
 # All points to draw: their positions `u`, the number of their region and their kind
 plot_points <- function(model, task, shown) {
@@ -158,7 +169,12 @@ plot_points <- function(model, task, shown) {
     level <- c(of[keep], level)
     kind <- c(rep(3L, sum(keep)), kind)
   }
-  list(u = u, level = as.integer(level), kind = factor(point_kinds[kind], point_kinds))
+  kind <- if (is.null(model$explore)) {
+    factor(point_kinds[kind], point_kinds)
+  } else {
+    factor(density_kinds[ifelse(kind == 3, 2, 1)], density_kinds)
+  }
+  list(u = u, level = as.integer(level), kind = kind)
 }
 
 check_plot_task <- function(task, model) {
@@ -213,6 +229,29 @@ region_scales <- function(shadow) {
   )
 }
 
+# Like region_scales(), for the shading of a density. `largest` is its highest value.
+density_scales <- function(largest = NULL) {
+  colours <- stats::setNames(c(plot_text, plot_colours[["grey"]]), density_kinds)
+  points <- ggplot2::guide_legend(order = 2, override.aes = list(size = 1.8, alpha = 1))
+  list(
+    ggplot2::scale_colour_manual(name = NULL, values = colours, breaks = density_kinds),
+    ggplot2::scale_shape_manual(
+      name = NULL, values = stats::setNames(c(16, 16), density_kinds), breaks = density_kinds
+    ),
+    if (!is.null(largest)) {
+      ggplot2::scale_fill_gradient(
+        name = "Times as often\nas even draws", low = "white",
+        high = plot_colours[["blue"]], limits = c(0, max(largest, 2)),
+        breaks = function(limits) unique(c(1, pretty(limits, 4)[-1]))
+      )
+    },
+    ggplot2::guides(
+      fill = ggplot2::guide_colourbar(order = 1), colour = points,
+      shape = ggplot2::guide_legend(order = 2)
+    )
+  )
+}
+
 level_factor <- function(i, model) {
   factor(model$levels[i], model$levels)
 }
@@ -226,6 +265,7 @@ plot_pairs <- function(model, points, ids, shown) {
   pairs <- utils::combn(length(ids), 2)
   grid <- length(ids) > 2
   shadow <- length(all_ids) > 2
+  weighted <- !is.null(model$explore)
   # strips are as narrow as a panel
   prefix <- if (grid) shared_prefix(ids) else ""
   titles <- stats::setNames(wrap_names(substring(ids, nchar(prefix) + 1), 13), ids)
@@ -247,8 +287,11 @@ plot_pairs <- function(model, points, ids, shown) {
       if (!is.null(model$by)) out$level <- rep(level_factor(i, model), n)
       out
     }
-    region <- model$regions[[i]]
-    outline <- clip_polygon(project_region(region, match(x, all_ids), match(y, all_ids)))
+    outline <- matrix(0, 0, 2)
+    if (!weighted) {
+      region <- model$regions[[i]]
+      outline <- clip_polygon(project_region(region, match(x, all_ids), match(y, all_ids)))
+    }
     rows <- points$level == i
     # grid lines and frame of this panel, see below
     lines <- function(id) axis_ticks(id, spec, if (length(ids) > 3) 3 else 5)$at
@@ -261,12 +304,22 @@ plot_pairs <- function(model, points, ids, shown) {
       out$vertical <- panel(lines(x), rep(0, length(lines(x))), yend = position(1, y))
       out$horizontal <- panel(rep(0, length(lines(y))), lines(y), xend = position(1, x))
     }
+    if (weighted) {
+      n <- if (grid) 60 else 120
+      at <- (seq_len(n) - 0.5) / n
+      density <- marginal_density(model, i, match(x, all_ids), at, match(y, all_ids), at)
+      out$shading <- panel(rep(at, n), rep(at, each = n), density = as.vector(density))
+    }
     out
   })
   bind <- function(what) do.call(rbind, lapply(data, function(d) d[[what]]))
 
   plot <- ggplot2::ggplot(mapping = ggplot2::aes(x = .data$x, y = .data$y)) +
     ggplot2::geom_blank(data = bind("limits"))
+  # one layer per panel, because the panels of several pairs have different positions
+  for (d in data[weighted]) {
+    plot <- plot + ggplot2::geom_raster(ggplot2::aes(fill = .data$density), data = d$shading)
+  }
   if (grid) {
     # the theme would also draw a grid in the empty panels above the diagonal
     plot <- plot +
@@ -278,15 +331,26 @@ plot_pairs <- function(model, points, ids, shown) {
   other <- bind("points")
   plot <- plot +
     point_layer(other[other$kind == "Other run", ],
-      ggplot2::aes(colour = .data$kind, shape = .data$kind), length(ids)) +
-    ggplot2::geom_polygon(ggplot2::aes(group = .data$group, fill = "Region"),
-      data = bind("region"), colour = plot_colours[["blue"]], linewidth = 0.5, alpha = 0.15) +
+      ggplot2::aes(colour = .data$kind, shape = .data$kind), length(ids))
+  if (!weighted) {
+    plot <- plot + ggplot2::geom_polygon(ggplot2::aes(group = .data$group, fill = "Region"),
+      data = bind("region"), colour = plot_colours[["blue"]], linewidth = 0.5, alpha = 0.15)
+  }
+  plot <- plot +
     point_layer(other[other$kind != "Other run", ],
       ggplot2::aes(colour = .data$kind, shape = .data$kind), length(ids)) +
-    region_scales(shadow) +
+    (if (weighted) density_scales(max(bind("shading")$density)) else region_scales(shadow)) +
     theme_subspace()
 
-  warning_text <- "A point inside the outline can still be outside the region"
+  hidden_text <- function(where) {
+    if (weighted) {
+      return("Shading: how often a pair of values is drawn,\nas an average over the hidden hyperparameters")
+    }
+    paste0(
+      "Outline: shadow of the region on ", where, ".\n",
+      "A point inside the outline can still be outside the region"
+    )
+  }
   if (grid) {
     n <- if (length(ids) > 3) 3 else 5
     plot +
@@ -300,7 +364,7 @@ plot_pairs <- function(model, points, ids, shown) {
         x = NULL, y = NULL,
         subtitle = paste0(
           if (!is.null(model$by)) paste0(model$by, ": ", model$levels[shown], ". "),
-          "Outline: shadow of the region on each pair of hyperparameters.\n", warning_text
+          hidden_text("each pair of hyperparameters")
         ),
         caption = if (prefix != "") paste0("All names start with \"", prefix, "\"")
       ) +
@@ -316,9 +380,7 @@ plot_pairs <- function(model, points, ids, shown) {
       value_scale("y", ids[2], spec) +
       ggplot2::labs(
         x = axis_title(ids[1], spec), y = axis_title(ids[2], spec),
-        subtitle = if (shadow) {
-          paste0("Outline: shadow of the region on these two hyperparameters.\n", warning_text)
-        }
+        subtitle = if (shadow) hidden_text("these two hyperparameters")
       )
     if (!is.null(model$by)) {
       plot <- plot + ggplot2::facet_wrap(ggplot2::vars(.data$level),
@@ -330,6 +392,53 @@ plot_pairs <- function(model, points, ids, shown) {
 
 # fixed pseudo-random heights, so the user's random numbers are not touched
 jitter_height <- function(n) (sin(seq_len(n) * 12.9898) * 43758.5453) %% 1
+
+# The density along one hyperparameter, with the runs below it
+plot_curve <- function(model, points, id, shown) {
+  spec <- model$spec
+  j <- match(id, spec$ids)
+  at <- seq(0, 1, length.out = 501)
+  curve <- do.call(rbind, lapply(shown, function(i) {
+    out <- data.frame(x = unit_to_axis(at, id, spec), density = marginal_density(model, i, j, at))
+    if (!is.null(model$by)) out$level <- level_factor(i, model)
+    out
+  }))
+  top <- max(curve$density)
+  # a strip below 0
+  data <- data.frame(
+    x = unit_to_axis(unname(points$u[, j]), id, spec),
+    y = -top * (0.04 + 0.16 * jitter_height(length(points$level))), kind = points$kind
+  )
+  if (!is.null(model$by)) data$level <- level_factor(points$level, model)
+  mapping <- ggplot2::aes(x = .data$x, y = .data$y, colour = .data$kind, shape = .data$kind)
+  plot <- ggplot2::ggplot() +
+    ggplot2::geom_hline(yintercept = 1, linetype = "dashed", colour = plot_text, linewidth = 0.4) +
+    ggplot2::geom_ribbon(ggplot2::aes(x = .data$x, ymin = 0, ymax = .data$density),
+      data = curve, fill = plot_colours[["blue"]], alpha = 0.15) +
+    ggplot2::geom_line(ggplot2::aes(x = .data$x, y = .data$density),
+      data = curve, colour = plot_colours[["blue"]], linewidth = 0.7) +
+    point_layer(data[data$kind == "Other run", ], mapping) +
+    point_layer(data[data$kind != "Other run", ], mapping) +
+    density_scales() +
+    theme_subspace() +
+    value_scale("x", id, spec) +
+    ggplot2::scale_y_continuous(breaks = function(limits) {
+      breaks <- pretty(c(0, limits[2]), 4)
+      breaks[breaks <= limits[2]]
+    }) +
+    ggplot2::labs(
+      x = axis_title(id, spec), y = "Times as often as even draws",
+      subtitle = paste0(
+        "Dashed line: as often as with even draws",
+        if (length(spec$ids) > 1) ". The curve is an average\nover the hidden hyperparameters"
+      )
+    )
+  if (!is.null(model$by)) {
+    plot <- plot + ggplot2::facet_wrap(ggplot2::vars(.data$level), ncol = 1,
+      labeller = ggplot2::labeller(level = wrap_names))
+  }
+  plot
+}
 
 plot_strip <- function(model, points, id, shown) {
   spec <- model$spec

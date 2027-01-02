@@ -15,6 +15,8 @@ directly. Use one of the learners:
 \item \link{LearnerSubspaceEllipsoid} learns an ellipsoid, in which good values of one
 hyperparameter can depend on another.
 \item \link{LearnerSubspaceParallelotope} learns a tilted box, which can express the same.
+\item \link{LearnerSubspaceDensity} learns no region. It draws configurations from the whole
+search space, but most of them close to past top runs.
 }
 }
 \section{Settings}{
@@ -41,11 +43,33 @@ possible value 0.0001.
 region. With \code{"uniform"} (the default), they are spread evenly. With
 \code{"top_runs"}, half of them lie close to past top runs. See the section
 "Density".
+\item \code{explore}: only for \link{LearnerSubspaceDensity}, which has no other setting than this one
+and \code{top_frac}. It is the share of configurations that are drawn evenly from the whole
+search space.
 }
 
-Every past task has the same influence, no matter how many runs it has. The
+Every past task has the same influence, no matter how many runs it has, unless you give
+weights (see "Weights for past tasks"). The
 outlier limit applies to these weights, so with 0.1 and 20 tasks up to two
 whole tasks can be left out.
+}
+
+\section{Weights for past tasks}{
+Some past tasks may be more like the new one than others. \verb{$train(task, weights)} makes
+them count more. The weights can come from a few first tries on the new data set, see
+\code{\link[=task_similarity]{task_similarity()}}, or from your own knowledge, for example
+\code{c(task_a = 1, task_b = 0.5, task_c = 0)}. Every past task needs exactly one.
+\itemize{
+\item They replace the equal weights everywhere: in the outlier limit, in the region and in
+the density. So a region can leave out the top runs of tasks with little weight, and
+follows the others. Only the ratios matter, not the unit.
+\item Tasks with the weight 0, or less than a millionth of the largest one, are not used at
+all.
+\item \code{print()} and \code{summary()} then say how many equally weighted tasks they correspond to:
+\code{sum(w)^2 / sum(w^2)} for the weights \code{w}. If this number is close to 1, the learner
+relies on a single past task, which is risky if the weights come from few tries.
+\item \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} do not use them.
+}
 }
 
 \section{Result tables}{
@@ -138,6 +162,9 @@ column. For the other cases, use
 }
 
 \section{Density}{
+This section is about the learners with a region. \link{LearnerSubspaceDensity} has its own
+description.
+
 With \code{density = "top_runs"}, each configuration is drawn in one of two ways, each
 with probability one half:
 \itemize{
@@ -209,8 +236,9 @@ still run its old code. So keep the data or the task. A search space from
 \verb{$as_search_space()} can be stored and used without spacefinder.
 
 A saved learner also contains past data: the rows of \verb{$outliers} with all
-columns, and the positions of all top runs. A sampler with the density
-\code{"top_runs"} contains the positions of the top runs in the region, and the
+columns, the positions of all top runs and, if given, the weights of the past tasks. A
+\link{LearnerSubspaceDensity} also holds the names of the past tasks. A sampler with the
+density \code{"top_runs"} contains the positions of the top runs in the region, and the
 results of \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} the names of all tasks.
 Share the search space instead if the data are confidential.
 }
@@ -239,8 +267,8 @@ values <- data.table::rbindlist(design$transpose())
 plot(values, log = "xy", pch = 16, cex = 0.5)
 }
 \seealso{
-\code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=resample_subspace]{resample_subspace()}} and
-\code{\link[=tune_subspace]{tune_subspace()}} to check and choose, \link{summary.LearnerSubspace},
+\code{\link[=as_task_subspace]{as_task_subspace()}} to prepare the data, \code{\link[=task_similarity]{task_similarity()}} to compare past
+tasks with a new one, \code{\link[=resample_subspace]{resample_subspace()}} and \code{\link[=tune_subspace]{tune_subspace()}} to check and choose, \link{summary.LearnerSubspace},
 \link{coef.LearnerSubspace} and \link{autoplot.LearnerSubspace} to look at a region.
 \code{vignette("get-started", package = "spacefinder")} shows the first steps.
 }
@@ -314,7 +342,7 @@ rows if there are none. Read-only.}
 previous result. If it fails, the previous result is kept.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{LearnerSubspace$train(task)}
+    \preformatted{LearnerSubspace$train(task, weights = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -322,6 +350,11 @@ previous result. If it fails, the previous result is kept.
     \describe{
       \item{\code{task}}{(\link{TaskSubspace}) The past tuning runs, from
 \code{\link[=as_task_subspace]{as_task_subspace()}}.}
+      \item{\code{weights}}{(\code{data.frame}, \code{numeric()} or \code{NULL}) How much each past task
+counts: the result of \code{\link[=task_similarity]{task_similarity()}}, another table with the columns \code{task}
+and \code{weight}, or a numeric vector named by task, with exactly one value for every
+past task. With \code{NULL}, all count the same. See the section "Weights for past
+tasks".}
     }
     \if{html}{\out{</div>}}
   }
@@ -363,6 +396,9 @@ region, 0 its boundary, and negative values are outside. For
 example, 0.2 means that the configuration has covered 80\% of the way
 from the centre to the boundary.
 }
+
+\link{LearnerSubspaceDensity} has no region. There, both columns refer to the whole
+search space, and a third one, \code{density}, tells how likely a configuration is.
   }
 }
 

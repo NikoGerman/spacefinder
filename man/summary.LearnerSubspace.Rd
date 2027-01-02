@@ -2,12 +2,18 @@
 % Please edit documentation in R/methods.R
 \name{summary.LearnerSubspace}
 \alias{summary.LearnerSubspace}
+\alias{summary.LearnerSubspaceDensity}
 \alias{print.summary.LearnerSubspace}
+\alias{print.summary.LearnerSubspaceDensity}
 \title{Summarise a learned region}
 \usage{
 \method{summary}{LearnerSubspace}(object, ...)
 
+\method{summary}{LearnerSubspaceDensity}(object, ...)
+
 \method{print}{summary.LearnerSubspace}(x, ...)
+
+\method{print}{summary.LearnerSubspaceDensity}(x, ...)
 }
 \arguments{
 \item{object}{A trained \link{LearnerSubspace}.}
@@ -27,7 +33,13 @@ A \code{summary.LearnerSubspace} object, a list with
 \item \code{relations}: a \code{data.table} with the columns \code{level}, \code{parameter_1},
 \code{parameter_2} and \code{correlation}, without rows for a box or a single
 hyperparameter.
+\item \code{weights}: a \code{data.table} with the columns \code{task} and \code{weight}, only if the learner
+was trained with weights for past tasks.
 }
+
+For \link{LearnerSubspaceDensity} the list is the same, with these differences: \code{size} has a
+further column \code{n_tasks} (past tasks with top runs), nothing is left out and \code{volume} is
+1, \code{bounds} is the range described above, and \code{relations} has no rows.
 
 The column \code{level} holds the value of the \code{by} column. It is absent in all
 tables if the task has none.
@@ -43,6 +55,11 @@ the scale from 0 to 1 that the region is learned on, so logged for parameters
 with \code{logscale = TRUE}. A negative value means: if the first is higher, good
 values of the second are lower. A box cannot express this, so it has no
 correlations.
+
+For \link{LearnerSubspaceDensity}, \code{bounds} is not a limit, because everything can be drawn. It
+holds the range of each hyperparameter with the middle 80\% of the draws that are close to
+top runs: 10\% of them lie below and 10\% above it. The even draws (setting \code{explore}) come
+on top and are not included.
 }
 \examples{
 task <- as_task_subspace(

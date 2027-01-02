@@ -2,9 +2,12 @@
 % Please edit documentation in R/methods.R
 \name{coef.LearnerSubspace}
 \alias{coef.LearnerSubspace}
+\alias{coef.LearnerSubspaceDensity}
 \title{The numbers behind a learned region}
 \usage{
 \method{coef}{LearnerSubspace}(object, ...)
+
+\method{coef}{LearnerSubspaceDensity}(object, ...)
 }
 \arguments{
 \item{object}{A trained \link{LearnerSubspace}.}
@@ -23,6 +26,12 @@ hyperparameter,
 \item \code{centre}: list column with the centre of the region in \code{u}, named by
 hyperparameter.
 }
+
+For \link{LearnerSubspaceDensity}, one row per top run, those with the largest weight
+first. The columns are \code{level}, \code{task} (the past task, only if the data have a task
+column), one per hyperparameter with the value on the original scale, and \code{weight},
+which sums to 1 for each level. If a hyperparameter has one of these names, the other
+column gets a \verb{_} at the end.
 }
 \description{
 Returns the matrix \code{A} and the vector \code{b} that define each region, in the same
@@ -40,6 +49,10 @@ An integer \code{k} sits inside its own small cell of that range: at
 
 \verb{$predict()} allows a tiny tolerance at the boundary and never counts
 configurations outside the bounds of the search space as inside.
+
+\link{LearnerSubspaceDensity} has no region. Its numbers are the top runs of the past tasks
+and how often a configuration is drawn close to each of them. The result therefore
+contains past data. The help page of this learner says how they are used.
 }
 \examples{
 task <- as_task_subspace(
@@ -62,6 +75,9 @@ z <- region$A[[1]] \%*\% u + region$b[[1]]
 sum(z^2) <= 1
 # and with the learner
 learner$predict(data.frame(cost = 1, gamma = 0.01))$inside
+
+# without region: the top runs and their weights
+head(coef(LearnerSubspaceDensity$new()$train(task)))
 }
 \seealso{
 \link{summary.LearnerSubspace} for the same region in words.
