@@ -626,3 +626,24 @@ find outside testers. In addition two guides: sharing a region, common questions
 
 **Example:** mean regret after 10 evaluations of Bayesian optimisation: 0.147 in the whole
 space, 0.089 only in the box, 0.070 started in the box. After 30: 0.035, 0.043 and 0.023.
+
+### Addition: weighted draws and similar tasks (2 January 2027)
+
+**Planned:** before the freeze, check ideas that would be hard to add later. Niko's idea:
+weight the search space instead of bounding it, and let similar past tasks count more.
+
+**What happened:**
+
+- Ideas were tested before they were built, with rules written down first. Weighted draws
+  are as good as the best region and rule nothing out. Stretched spaces and piBO gave no
+  extra gain and were left out.
+- Similar tasks are found from the first tries on the new data set. Size, number of features
+  and class balance of a data set did not help.
+- The first confirmation looked better than it was. A repeat with the package itself and
+  more repetitions showed a real gain for boxes and a small, uncertain one for weighted
+  draws.
+- GitHub found two errors that did not show up here: R 4.2 drops dimensions in `pnorm()`, and
+  on a Mac the order of the rows changed the last bits of a sum and with them the draws.
+
+**Example:** mean regret of a box with `top_runs` after 20 draws on 62 pairs: 0.061 if all
+past tasks count the same, 0.050 if similar ones count more.

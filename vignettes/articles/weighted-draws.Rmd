@@ -314,33 +314,28 @@ even instead of a quarter there was no gain. These are only
 
 ### Do similar tasks help?
 
-Here each way made 20 weighted draws, and the weights were updated after every 5. The
-formula was chosen on 78 pairs. The table shows only the **other 62 pairs**, which were
-looked at once, after the choice. `equal` means all tasks count the same, `first_exp` is
-what `task_similarity()` does. One detail differs: the study gave tries with equal results
-full weight, the package does not.
+Here each way made 20 draws. Either all past tasks counted the same (`equal`), or the
+weights of `task_similarity()` were updated after every 5 draws (`similar`). We chose the
+formula on 78 pairs. The table shows only the **other 62 pairs**, each 25 times:
 
 ```{r}
-sim <- as.data.table(read.csv("../../data-raw/similarity_study.csv.gz"))
-confirm <- sim[confirm == TRUE & way %in% c("equal", "first_exp")]
-sim_table <- dcast(confirm, way ~ n_evals, value.var = "regret", fun.aggregate = mean)
-knitr::kable(sim_table, digits = 3)
+check <- as.data.table(read.csv("../../data-raw/similarity_check.csv.gz"))
+check[, learner := factor(learner, c("box", "box_top", "weighted"),
+  c("box, even", "box, top_runs", "weighted draws"))]
+pairs <- dcast(check, learner + n_evals + algorithm + task ~ similar, value.var = "regret")
+setnames(pairs, c("FALSE", "TRUE"), c("equal", "similar"))
+knitr::kable(pairs[n_evals > 5, .(equal = mean(equal), similar = mean(similar),
+  share_better = mean(similar < equal)), by = .(learner, draws = n_evals)], digits = 3)
 ```
 
-Pair by pair, counting only differences in regret of more than 0.05:
-
-```{r}
-pairs <- dcast(confirm, algorithm + task + n_evals ~ way, value.var = "regret")
-knitr::kable(pairs[, .(similar_better = sum(equal - first_exp > 0.05),
-  similar_worse = sum(first_exp - equal > 0.05), pairs = .N), keyby = n_evals])
-```
-
-After 5 draws both ways still use equal weights, so the differences in that row are only
-luck. Keep this in mind for the other rows. After 10 draws the gain is small. After 20 the
-mean regret falls from
-`r sprintf("%.3f", sim_table[way == "equal"][["20"]])` to
-`r sprintf("%.3f", sim_table[way == "first_exp"][["20"]])`. For most pairs the difference
-is small; the mean improves because of a few.
+* **Weights for similar tasks help regions.** For both boxes, the mean regret after 20
+  draws falls by about 0.01. The 95% intervals of these gains do not contain 0.
+* **For weighted draws the gain is smaller** and not certain: the interval after 20 draws
+  is -0.001 to 0.009. They cover the whole space anyway, so they lose less when the past
+  tasks do not fit.
+* **The gain is small for most pairs** (the median is below 0.002). It is large for a few.
+  The 62 pairs come from four algorithms: the elastic net, decision trees and two kinds of
+  support vector machines.
 
 ### The description of a data set did not help
 
@@ -349,6 +344,7 @@ features and class balance. We tried this (`size_1` and `size_05` are two streng
 weighting). These are all pairs for which these facts were available:
 
 ```{r}
+sim <- as.data.table(read.csv("../../data-raw/similarity_study.csv.gz"))
 with_size <- unique(sim[way == "size_1", .(algorithm, task)])
 size <- sim[with_size, on = c("algorithm", "task")][way %in% c("equal", "size_1", "size_05")]
 knitr::kable(dcast(size, way ~ n_evals, value.var = "regret", fun.aggregate = mean),

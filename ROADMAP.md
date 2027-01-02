@@ -305,7 +305,15 @@ Same surrogate benchmark, all data sets of the seven algorithms: 140 pairs of al
 | by size, number of features, class balance | 0.141 | 0.091 | 0.063 |
 | upper limit: true similarity known | 0.103 | 0.067 | 0.048 |
 
-- Gain of the chosen way after 20 draws: 0.009 (0.001 to 0.017), better on 69% of the pairs; after 10: 0.005 (-0.006 to 0.015), so not certain.
+- **Repeated with the functions of the package** (`data-raw/similarity_check.R`, 25 repetitions, same 62 pairs, three learners). Mean regret with equal weights, with weights for similar tasks, and the gain with its 95% interval:
+
+  | Learner | 10 draws | gain | 20 draws | gain |
+  |---|---|---|---|---|
+  | Box, even | 0.105 to 0.099 | 0.006 (0.001 to 0.011) | 0.070 to 0.059 | 0.011 (0.005 to 0.019) |
+  | Box, `top_runs` | 0.085 to 0.080 | 0.006 (0.000 to 0.012) | 0.061 to 0.050 | 0.010 (0.003 to 0.020) |
+  | Weighted draws | 0.088 to 0.084 | 0.004 (0.000 to 0.009) | 0.059 to 0.055 | 0.004 (-0.001 to 0.009) |
+
+  So the gain of 0.009 for weighted draws in the first study (10 repetitions) was partly luck. Regions profit more, because they cannot draw outside when the past tasks do not fit. The median gain is below 0.002 everywhere. The 62 pairs cover only four algorithms (glmnet, rpart, two SVMs).
 - **Properties of the data sets did not help.** They are not in the package, but users can pass their own weights.
 - Taking the best own tries into the density as well gave a tiny extra gain on the old pairs (0.050 to 0.049). Left out to keep it simple.
 - **With Bayesian optimisation** (scratch run, not kept; 10 start points, weights after the first 5): better after 10 evaluations (0.075 against 0.094), no difference from 20 on.
