@@ -160,7 +160,7 @@ tune_subspace(task, learners)           # choose shape and settings from it
 
 ### After 1.0
 
-- **Unions of regions** for several separate peaks (RMSprop above). Most useful next step.
+- **Several separate good areas** (RMSprop above): a union of regions, or a narrower kernel per group of top runs in `LearnerSubspaceDensity`.
 - More than one categorical hyperparameter, and conditional parameters.
 - A tuner that widens the region if the best points sit on its edge.
 
@@ -274,6 +274,42 @@ Gain over Bayesian optimisation in the whole space, per data set:
 - **Starting in the region and then searching everywhere** keeps the early gain and is rarely clearly worse (6 of 78 after 10 evaluations, 4 of them random forests; 2 of 78 after 30). This is what the documentation recommends for Bayesian optimisation.
 - **Random forests** were worse with a region in every way, as in iteration 11. Staying in the box was also worse on average for the polynomial SVM (0.041 against 0.005 after 30 evaluations) and for nearest neighbours (0.030 against 0.000).
 - **Limits:** a forest instead of real training; small differences after 30 evaluations may be its noise; a cheap search for the next point (1000 random points); in 78 of 5520 steps in the box, the Gaussian process failed and a random point was used, all for nearest neighbours, whose box has fewer than 30 different values. (4) and (6) differ in two things: where they search after the start, and the draws of the start (even against `top_runs`).
+
+### Weighted draws and similar tasks (2 January 2027)
+
+Same surrogate benchmark, all data sets of the seven algorithms: 140 pairs of algorithm and data set after leaving out 22 with a poor forest (21 of 22 for XGBoost). 62 of them were not in the transfer benchmark. Scripts: `data-raw/weighted_study.R` and `data-raw/similarity_study.R`.
+
+**1. Weights instead of limits.** Settings fixed before the run. Mean regret:
+
+| Way | 5 draws | 10 | 20 | 30 |
+|---|---|---|---|---|
+| Even, whole space | 0.327 | 0.184 | 0.135 | 0.114 |
+| Box, even | 0.190 | 0.127 | 0.080 | 0.067 |
+| Box, `top_runs` | 0.167 | 0.098 | 0.075 | 0.058 |
+| Box, `top_runs`, 25% from the whole space | 0.177 | 0.096 | 0.067 | 0.052 |
+| **Weighted, 25% even** (`LearnerSubspaceDensity`) | 0.157 | 0.099 | 0.061 | 0.049 |
+| Stretched space (the box takes more room) | 0.205 | 0.123 | 0.079 | 0.062 |
+
+- Against the box with `top_runs`, the gain after 20 draws is 0.015 (95% interval 0.001 to 0.031) on all pairs, but 0.000 (-0.009 to 0.009) on the 62 new ones. So: as good as the best region, not clearly better.
+- For random forests (8 data sets) it is the only way that beats the whole space after 20 draws: 0.206 against 0.271, box 0.315.
+- Shares of 10%, 25% and 50% even draws differ little.
+- **With Bayesian optimisation** neither the stretched space nor piBO (expected improvement times the density, fading out) was better than starting in the box and then searching everywhere: 0.025, 0.026 and 0.024 after 30 evaluations, whole space 0.038. Both are left out of the package.
+- On these 140 pairs, starting in the box beats plain Bayesian optimisation after 30 evaluations by 0.015 on average (0.004 to 0.027; clearly better on 10, clearly worse on 2), with a median of 0. Most of this is decision trees.
+
+**2. Similar past tasks.** About 20 variants were compared on the 78 old pairs; the choice was then checked once on the 62 new ones. Draws with 25% even; weights updated after 5, 10 and 15 draws. Mean regret on the 62 new pairs:
+
+| Past tasks count | 5 draws | 10 | 20 |
+|---|---|---|---|
+| all the same | 0.143 | 0.088 | 0.060 |
+| by the order of the first tries (chosen) | 0.141 | 0.083 | 0.051 |
+| by size, number of features, class balance | 0.141 | 0.091 | 0.063 |
+| upper limit: true similarity known | 0.103 | 0.067 | 0.048 |
+
+- Gain of the chosen way after 20 draws: 0.009 (0.001 to 0.017), better on 69% of the pairs; after 10: 0.005 (-0.006 to 0.015), so not certain.
+- **Properties of the data sets did not help.** They are not in the package, but users can pass their own weights.
+- Taking the best own tries into the density as well gave a tiny extra gain on the old pairs (0.050 to 0.049). Left out to keep it simple.
+- **With Bayesian optimisation** (10 start points, weights after the first 5): better after 10 evaluations (0.075 against 0.094), no difference from 20 on.
+- **Known limits:** one task always gets the largest weight, even if none is similar; the kernel width follows the overall spread, so good areas far apart are smoothed together.
 
 ## 7. Iterations
 
