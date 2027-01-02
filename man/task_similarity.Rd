@@ -61,8 +61,8 @@ used, \code{n} is \code{(1 + sqrt(1 + 8 * k)) / 2}. This is the number of tries 
 pairs, and equals the number of your tries if all pairs can be used.
 }
 
-The order of 2 or 3 tries says little, whatever the weights are. If there are fewer pairs
-than 5 different tries have, which is 10, a message says so.
+The order of 2 or 3 tries says little, whatever the weights are. If fewer than 8 pairs
+can be used, a message says so. 5 tries have 10 pairs, or fewer if some results are equal.
 
 If the task has a \code{by} column, only tries with the same value of it are compared, with
 the runs of the past task that have this value, too. If a past task has no such runs,

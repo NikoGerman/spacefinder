@@ -200,7 +200,7 @@ How to read the table:
 
 Even the best past task only reaches an agreement of `r round(max(similar$agreement), 2)`.
 Five tries say little: they give only 10 pairs, and pairs of trees with exactly the same
-AUC are not counted. That is why the message above appears. It is a hint, not an error.
+AUC are not counted.
 
 **The weights are relative.** One task always has weight 1, even if no past task is
 similar. So look at `agreement` too. If the best value is near 0.5, no past task predicts

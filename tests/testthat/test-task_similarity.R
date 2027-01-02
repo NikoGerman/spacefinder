@@ -93,7 +93,7 @@ test_that("tries with equal results do not count as information", {
   expect_equal(result$weight, exp(2 * (result$agreement - 1)))
   # one try differs from nine equal ones: 9 pairs, like between 4 and 5 tries
   new$score <- c(rep(1, 9), 2)
-  expect_message(result <- task_similarity(task, new), "only 9 pairs")
+  expect_no_message(result <- task_similarity(task, new))
   expect_equal(result$weight, exp((1 + sqrt(73)) / 2 * (result$agreement - max(result$agreement))))
 })
 
