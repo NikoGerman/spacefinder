@@ -202,7 +202,7 @@ Even the best past task only reaches an agreement of `r round(max(similar$agreem
 Five tries say little: they give only 10 pairs, and pairs of trees with exactly the same
 AUC are not counted.
 
-**The weights are relative.** One task always has weight 1, even if no past task is
+**The weights are relative.** At least one task always has weight 1, even if no past task is
 similar. So look at `agreement` too. If the best value is near 0.5, no past task predicts
 your tries better than chance.
 
@@ -288,9 +288,17 @@ draw_table(study)
 c(pairs = uniqueN(study[, .(algorithm, task)]))
 ```
 
-The column names are the number of configurations. With few draws, weighted draws are
-about as good as the box, the only region shape in this study. With many draws, their mean
-regret is lower than that of the box.
+The column names are the number of configurations. Weighted draws are **as good as the best
+region, not clearly better** (the box was the only region shape in this study). Their lower
+mean after 20 and 30 draws disappears on the 62 pairs that were not used in our earlier
+tests.
+
+XGBoost is practically missing: the forest described only one of its data sets well. The
+pairs per algorithm:
+
+```{r}
+unique(study[, .(algorithm, task)])[, .N, by = algorithm][order(-N)]
+```
 
 Random forests (`ranger`) are a hard case, because good settings differ between data sets:
 
@@ -300,7 +308,8 @@ c(data_sets = uniqueN(study[algorithm == "ranger", task]))
 ```
 
 Both boxes have a higher mean regret than the whole space at all four numbers. Weighted
-draws do not: they are about level at 10 and better at the other numbers. These are only
+draws do not. But they are clearly better only after 20 draws, and with half of the draws
+even instead of a quarter there was no gain. These are only
 `r uniqueN(study[algorithm == "ranger", task])` data sets, so read this with care.
 
 ### Do similar tasks help?

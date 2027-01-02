@@ -241,7 +241,7 @@ knitr::kable(wide, digits = 3)
 ```
 
 The columns are the number of configurations. Both boxes lose against the whole space.
-Weighted draws are about level at 10 and better at 5, 20 and 30. These are only
+Weighted draws do not, but they are clearly better only at 20. These are only
 `r uniqueN(second$task)` data sets. More in
 [Weighted draws and similar tasks](weighted-draws.html).
 

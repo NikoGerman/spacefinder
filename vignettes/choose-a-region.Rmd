@@ -257,7 +257,8 @@ because it was picked for being the best.
 * **The new task is unlike the past ones.** No check on past tasks can tell you about it.
 * **The good area has several separate parts.** One region also covers what lies between.
 
-In the last two cases, consider `LearnerSubspaceDensity`: it rules nothing out.
+If good areas differ, have several parts, or you are not sure, consider
+`LearnerSubspaceDensity`: it rules nothing out.
 
 The check assumes that the past runs were spread over the search space more or less at
 random. Runs from Bayesian optimisation crowd the good areas. The whole search space

@@ -248,7 +248,7 @@ head(similar[order(-weight, task)], 5)
 ```
 
 A task with a high `agreement` put your tries into the same order as you saw them. Read
-`agreement` and not only `weight`: one task always has weight 1, even if none is similar.
+`agreement` and not only `weight`: at least one task always has weight 1, even if none is similar.
 A description of the data set (size, number of features, class balance) did not help to
 find similar tasks in [our test](weighted-draws.html#what-our-tests-say).
 

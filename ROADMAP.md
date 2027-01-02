@@ -291,8 +291,8 @@ Same surrogate benchmark, all data sets of the seven algorithms: 140 pairs of al
 | Stretched space (the box takes more room) | 0.205 | 0.123 | 0.079 | 0.062 |
 
 - Against the box with `top_runs`, the gain after 20 draws is 0.015 (95% interval 0.001 to 0.031) on all pairs, but 0.000 (-0.009 to 0.009) on the 62 new ones. So: as good as the best region, not clearly better.
-- For random forests (8 data sets) it is the only way that beats the whole space after 20 draws: 0.206 against 0.271, box 0.315.
-- Shares of 10%, 25% and 50% even draws differ little.
+- For random forests (8 data sets) it is the only way that clearly beats the whole space after 20 draws: 0.206 against 0.271 (gain 0.064, 0.003 to 0.125), box 0.315. At 5 and 30 draws the gain is not certain, and with 50% even draws there is none.
+- Over all pairs, 25% and 50% even draws differ little. So did 10% in a scratch run that was not kept.
 - **With Bayesian optimisation** neither the stretched space nor piBO (expected improvement times the density, fading out) was better than starting in the box and then searching everywhere: 0.025, 0.026 and 0.024 after 30 evaluations, whole space 0.038. Both are left out of the package.
 - On these 140 pairs, starting in the box beats plain Bayesian optimisation after 30 evaluations by 0.015 on average (0.004 to 0.027; clearly better on 10, clearly worse on 2), with a median of 0. Most of this is decision trees.
 
@@ -308,7 +308,7 @@ Same surrogate benchmark, all data sets of the seven algorithms: 140 pairs of al
 - Gain of the chosen way after 20 draws: 0.009 (0.001 to 0.017), better on 69% of the pairs; after 10: 0.005 (-0.006 to 0.015), so not certain.
 - **Properties of the data sets did not help.** They are not in the package, but users can pass their own weights.
 - Taking the best own tries into the density as well gave a tiny extra gain on the old pairs (0.050 to 0.049). Left out to keep it simple.
-- **With Bayesian optimisation** (10 start points, weights after the first 5): better after 10 evaluations (0.075 against 0.094), no difference from 20 on.
+- **With Bayesian optimisation** (scratch run, not kept; 10 start points, weights after the first 5): better after 10 evaluations (0.075 against 0.094), no difference from 20 on.
 - **Known limits:** one task always gets the largest weight, even if none is similar; the kernel width follows the overall spread, so good areas far apart are smoothed together.
 
 ## 7. Iterations
