@@ -78,7 +78,8 @@ kernel_weights <- function(task, tops) {
 rank_weight <- function(score, task, weight) {
   for (rows in split(seq_along(score), task)) {
     ranked <- weight[rows] * (log(length(rows) + 0.5) - log(tied_rank(-score[rows])))
-    weight[rows] <- ranked * sum(weight[rows]) / sum(ranked)
+    # sorted, because on some computers the last bits of a sum depend on the order
+    weight[rows] <- ranked * sum(sort(weight[rows])) / sum(sort(ranked))
   }
   weight
 }
@@ -264,7 +265,9 @@ close_density <- function(model, level, u) {
   width <- kernel$width[free]
   # one row per axis
   centre <- t(kernel$centre[, free, drop = FALSE]) / width
-  mass <- stats::pnorm(1 / width - centre) - stats::pnorm(-1 / width - centre)
+  # before R 4.3, pnorm() drops the dimensions of a matrix without rows
+  mass <- centre
+  mass[] <- stats::pnorm(1 / width - centre) - stats::pnorm(-1 / width - centre)
   factor <- kernel$weight * exp(-colSums(log(mass * width * sqrt(2 * pi) / 2)))
   centre_size <- colSums(centre^2)
   out <- numeric(nrow(u))

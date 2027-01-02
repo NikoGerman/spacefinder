@@ -2,11 +2,12 @@
 % Please edit documentation in R/LearnerSubspace.R
 \name{LearnerSubspace}
 \alias{LearnerSubspace}
-\title{Common interface of all region learners}
+\title{Common interface of all learners}
 \description{
-A region learner takes the best configurations of past tuning runs and
-describes where they lie. The result is a region: a part of the search space
-that is worth searching on a new task.
+A learner takes the best configurations of past tuning runs and describes where
+they lie. Three learners find a region: a part of the search space that is worth
+searching on a new task. \link{LearnerSubspaceDensity} finds weights instead and keeps the
+whole search space.
 
 This class defines what all learners have in common. It cannot be used
 directly. Use one of the learners:

@@ -93,8 +93,18 @@ test_that("tries with equal results do not count as information", {
   expect_equal(result$weight, exp(2 * (result$agreement - 1)))
   # one try differs from nine equal ones: 9 pairs, like between 4 and 5 tries
   new$score <- c(rep(1, 9), 2)
-  expect_no_message(result <- task_similarity(task, new))
+  expect_message(result <- task_similarity(task, new), "contain the same try")
   expect_equal(result$weight, exp((1 + sqrt(73)) / 2 * (result$agreement - max(result$agreement))))
+})
+
+test_that("task names that are numbers fit to numeric names in a table of weights", {
+  data <- group_runs()
+  names <- c(1.5, 2, 0.25, 100000, 3, 4)
+  data$task <- c("1.5", "2", "0.25", "100000", "3", "4")[match(data$task, unique(data$task))]
+  task <- as_task(data)
+  given <- LearnerSubspaceBox$new()$train(task, weights = data.frame(task = names, weight = 1:6))
+  named <- LearnerSubspaceBox$new()$train(task, weights = stats::setNames(1:6, unique(data$task)))
+  expect_identical(given$bounds, named$bounds)
 })
 
 test_that("extreme results do not hide the order of the others", {

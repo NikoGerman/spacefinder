@@ -184,6 +184,8 @@ test_that("units, direction and the order of the rows do not matter", {
   expect_equal(flipped$predict(grid)$density, expected)
   shuffled <- trained(data[withr::with_seed(6, sample(nrow(data))), ])
   expect_equal(shuffled$predict(grid)$density, expected, tolerance = 1e-12)
+  # exactly, because the draws depend on the last bits
+  expect_identical(learner_model(shuffled)$kernels, learner_model(learner)$kernels)
   draw <- function(learner) withr::with_seed(7, learner$as_design(50))$data
   expect_equal(draw(shuffled), draw(learner))
   expect_equal(coef(shuffled), coef(learner))

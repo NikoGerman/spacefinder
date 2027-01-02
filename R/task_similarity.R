@@ -32,7 +32,8 @@
 #'   pairs, and equals the number of your tries if all pairs can be used.
 #'
 #' The order of 2 or 3 tries says little, whatever the weights are. If fewer than 8 pairs
-#' can be used, a message says so. 5 tries have 10 pairs, or fewer if some results are equal.
+#' can be used, or if all of them contain the same try, a message says so. 5 tries have 10
+#' pairs, or fewer if some results are equal.
 #'
 #' If the task has a `by` column, only tries with the same value of it are compared, with
 #' the runs of the past task that have this value, too. If a past task has no such runs,
@@ -112,10 +113,18 @@ task_similarity <- function(task, new_runs, level = NULL) {
   # pairs that cannot be compared carry no information: the number of tries that would give
   # as many pairs, which is `n` if all can be used
   n_used <- (1 + sqrt(1 + 8 * sum(used))) / 2
-  if (sum(used) < 8) {
+  # with many equal results, all pairs can belong to the same try
+  same_try <- max(tabulate(pairs[, used])) == sum(used)
+  if (sum(used) < 8 || same_try) {
     message(
-      "Too few first tries to tell well which past tasks are similar: only ", sum(used),
-      if (sum(used) == 1) " pair" else " pairs", " of them can be compared. Better use 5 or ",
+      "Too few first tries to tell well which past tasks are similar: ",
+      if (sum(used) == 1) {
+        "only 1 pair of them can be compared"
+      } else if (sum(used) < 8) {
+        paste("only", sum(used), "pairs of them can be compared")
+      } else {
+        "all pairs that can be compared contain the same try"
+      }, ". Better use 5 or ",
       "more tries with different results",
       if (!is.null(task$by)) paste0(" for each value of '", task$by, "'"), "."
     )

@@ -289,7 +289,10 @@ group_names <- function(x) {
 
 # as.character() would turn the number 100000 into "1e+05"
 as_names <- function(x) {
-  if (is.numeric(x)) format(x, scientific = FALSE, trim = TRUE, digits = 15) else as.character(x)
+  if (!is.numeric(x)) {
+    return(as.character(x))
+  }
+  format(x, scientific = FALSE, trim = TRUE, digits = 15, drop0trailing = TRUE)
 }
 
 # position of each row's group in group_names(), or all 1 without a column
